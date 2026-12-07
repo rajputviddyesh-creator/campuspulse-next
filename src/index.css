@@ -1,0 +1,168 @@
+@import 'leaflet/dist/leaflet.css';
+@import 'maplibre-gl/dist/maplibre-gl.css';
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --bg-primary: #f8fafc;
+    --bg-secondary: #ffffff;
+    --text-primary: #0f172a;
+    --text-secondary: #475569;
+  }
+
+  .dark {
+    --bg-primary: #060913;
+    --bg-secondary: #0d1322;
+    --text-primary: #f8fafc;
+    --text-secondary: #94a3b8;
+  }
+
+  html {
+    scroll-behavior: smooth;
+  }
+
+  body {
+    background-color: var(--bg-primary);
+    color: var(--text-primary);
+    font-family: 'Inter', system-ui, -apple-system, sans-serif;
+    overflow-x: hidden;
+    -webkit-font-smoothing: antialiased;
+  }
+}
+
+@layer components {
+  .saas-card {
+    @apply rounded-2xl border transition-all duration-200;
+    @apply border-slate-200/90 bg-white/90 shadow-sm;
+    @apply dark:border-white/[0.08] dark:bg-[#0D1322]/85 dark:backdrop-blur-xl dark:shadow-[0_8px_30px_rgba(0,0,0,0.35)];
+  }
+
+  .saas-card-hover {
+    @apply saas-card hover:-translate-y-0.5;
+    @apply hover:border-indigo-500/30 hover:shadow-md;
+    @apply dark:hover:border-indigo-400/30 dark:hover:bg-[#11192C]/90 dark:hover:shadow-[0_12px_36px_rgba(99,102,241,0.08)];
+  }
+
+  /* Backward-compatible alias */
+  .glass-card {
+    @apply saas-card;
+  }
+
+  .glass-card-hover {
+    @apply saas-card-hover;
+  }
+
+  .btn-cyber {
+    @apply inline-flex items-center justify-center gap-2 rounded-xl px-5 py-2.5 text-sm font-semibold transition-all duration-200 focus:outline-none focus:ring-2 focus:ring-indigo-500/50 disabled:cursor-not-allowed disabled:opacity-50;
+    @apply bg-gradient-to-r from-indigo-500 via-blue-500 to-cyan-500 text-white shadow-sm shadow-indigo-500/20 hover:brightness-110 active:scale-[0.98];
+  }
+
+  .btn-ghost-cyber {
+    @apply inline-flex items-center justify-center gap-2 rounded-xl border px-4 py-2.5 text-sm font-medium transition-all duration-200 focus:outline-none focus:ring-2 focus:ring-indigo-500/40;
+    @apply border-slate-200 bg-white text-slate-700 hover:border-slate-300 hover:bg-slate-50;
+    @apply dark:border-white/[0.1] dark:bg-white/[0.03] dark:text-slate-200 dark:hover:border-white/[0.2] dark:hover:bg-white/[0.07];
+  }
+
+  .input-cyber {
+    @apply w-full rounded-xl border px-3.5 py-2.5 text-sm transition-all duration-150 focus:outline-none focus:ring-2;
+    @apply border-slate-200 bg-white text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:ring-indigo-500/15;
+    @apply dark:border-white/[0.1] dark:bg-[#060913]/80 dark:text-slate-100 dark:placeholder:text-slate-500 dark:focus:border-cyan-400/70 dark:focus:ring-cyan-400/15;
+  }
+
+  .cyber-grid-bg {
+    background-image:
+      linear-gradient(to right, rgba(99, 102, 241, 0.06) 1px, transparent 1px),
+      linear-gradient(to bottom, rgba(99, 102, 241, 0.06) 1px, transparent 1px);
+    background-size: 48px 48px;
+    mask-image: radial-gradient(ellipse 80% 70% at 50% 20%, #000 50%, transparent 100%);
+  }
+
+  .animate-page-enter {
+    animation: pageEnter 0.28s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  }
+}
+
+@keyframes pageEnter {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes floatSlow {
+  0%, 100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-6px);
+  }
+}
+
+.animate-float-slow {
+  animation: floatSlow 7s ease-in-out infinite;
+}
+
+/* Leaflet styling */
+.leaflet-container {
+  font-family: 'Inter', system-ui, sans-serif;
+  background: #060913;
+  z-index: 10;
+}
+
+/* Free OpenStreetMap tiles styled cleanly for dark mode without any API key */
+.dark .leaflet-tile-pane {
+  filter: invert(100%) hue-rotate(195deg) brightness(88%) contrast(92%) saturate(75%);
+}
+
+.dark .maplibregl-popup-content {
+  background: rgba(13, 19, 34, 0.96);
+  color: #f8fafc;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 14px;
+  backdrop-filter: blur(12px);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+}
+
+.dark .maplibregl-popup-tip {
+  border-top-color: rgba(13, 19, 34, 0.96);
+}
+
+.dark .leaflet-popup-content-wrapper,
+.dark .leaflet-popup-tip {
+  background: rgba(13, 19, 34, 0.96);
+  color: #f8fafc;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  backdrop-filter: blur(12px);
+}
+
+.leaflet-popup-content-wrapper {
+  border-radius: 14px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.4);
+}
+
+.custom-pulse-marker {
+  background: transparent;
+  border: none;
+}
+
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.25);
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(99, 102, 241, 0.5);
+}
