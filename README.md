@@ -1,3 +1,4 @@
+<img width="1917" height="977" alt="Screenshot 2026-12-08 121524" src="https://github.com/user-attachments/assets/d718ad23-05bc-4fd2-a543-920a7ddfaf9f" />
 # CampusPulse
 ### Smart Campus Management Platform for NMIET & NCER
 
@@ -206,5 +207,6 @@ CampusPulse is a hackathon prototype demonstrating how campus services can be br
 Built as a hackathon project to explore practical digital solutions for smarter campus management.
 
 ---
+<img width="1917" height="965" alt="Screenshot 2026-12-08 121546" src="https://github.com/user-attachments/assets/d3581bce-52d9-492b-ab72-c7f809d131ac" />
 
 **CampusPulse — Your campus, in one place.**
