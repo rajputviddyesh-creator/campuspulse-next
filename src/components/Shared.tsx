@@ -6,24 +6,18 @@ import { formatDateTime } from '../lib/reportUtils';
 
 export function CampusPulseLogo({ size = 'md' }: { size?: 'sm' | 'md' | 'lg' }) {
   const box = size === 'lg' ? 'h-11 w-11' : size === 'sm' ? 'h-8 w-8' : 'h-9 w-9';
-  const icon = size === 'lg' ? 'h-5 w-5' : size === 'sm' ? 'h-4 w-4' : 'h-4.5 w-4.5';
+  const icon = size === 'lg' ? 'h-5 w-5' : size === 'sm' ? 'h-4 w-4' : 'h-4 w-4';
   return (
-    <div className="relative flex items-center gap-2.5">
-      <div
-        className={`relative flex ${box} items-center justify-center rounded-xl bg-gradient-to-br from-indigo-500 via-blue-500 to-cyan-400 text-white shadow-sm shadow-indigo-500/25`}
-      >
+    <div className="flex items-center gap-2.5">
+      <div className={`brand-mark ${box}`}>
         <Cpu className={icon} aria-hidden="true" />
-        <span className="absolute -right-0.5 -top-0.5 flex h-2 w-2">
-          <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-cyan-300 opacity-75" />
-          <span className="relative inline-flex h-2 w-2 rounded-full bg-cyan-300" />
-        </span>
       </div>
       <div className="text-left">
         <span className="block font-display text-base font-bold tracking-tight text-slate-900 dark:text-white">
-          Campus<span className="bg-gradient-to-r from-indigo-400 to-cyan-400 bg-clip-text text-transparent">Pulse</span>
+          CampusPulse
         </span>
         <span className="block text-[10px] font-medium tracking-wider text-slate-500 dark:text-slate-400">
-          NMIET • NCER
+          NMIET · NCER
         </span>
       </div>
     </div>

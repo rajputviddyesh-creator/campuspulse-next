@@ -1,15 +1,20 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import type { LucideIcon } from 'lucide-react';
 import {
   Bell,
+  CalendarDays,
+  ChevronRight,
+  ClipboardPlus,
   Home,
-  LayoutDashboard,
+  Lightbulb,
   MapPin,
+  Megaphone,
+  Package,
   Moon,
   Search,
-  Shield,
+  ShieldCheck,
   Sun,
-  Ticket as TicketIcon,
-  User,
+  Ticket,
   X,
 } from 'lucide-react';
 import type {
@@ -17,14 +22,16 @@ import type {
   AppView,
   CampusAnnouncement,
   CampusLocation,
+  CampusSuggestion,
   Institution,
   IssueReportInput,
-  Ticket,
+  Ticket as CampusTicket,
   TicketStatus,
-  UserProfile,
+  LostFoundItem,
 } from './types';
 import { DEFAULT_CAMPUS_LOCATIONS } from './lib/campusData';
 import { buildDemoTickets, DEFAULT_ANNOUNCEMENTS, DEFAULT_NOTIFICATIONS } from './lib/demoData';
+import { DEMO_CAMPUS_EVENTS, DEMO_LOST_FOUND } from './lib/campusLifeData';
 import { calculatePriority } from './lib/priority';
 import { computeStats, formatRelativeTime } from './lib/reportUtils';
 import {
@@ -32,13 +39,17 @@ import {
   loadAnnouncements,
   loadLocations,
   loadNotifications,
-  loadProfile,
+  loadLostFoundItems,
+  loadSuggestions,
+  loadFavouriteLocations,
   loadTheme,
   loadTickets,
   saveAnnouncements,
   saveLocations,
   saveNotifications,
-  saveProfile,
+  saveLostFoundItems,
+  saveSuggestions,
+  saveFavouriteLocations,
   saveTheme,
   saveTickets,
 } from './lib/storage';
@@ -49,52 +60,75 @@ import { StudentDashboard } from './components/StudentDashboard';
 import { CampusMap } from './components/CampusMap';
 import { TicketTracking } from './components/TicketTracking';
 import { AdminDashboard } from './components/AdminDashboard';
+import { CampusLife } from './components/CampusLife';
+import type { CampusLifeTab } from './components/CampusLife';
 
-const NAV_ITEMS: Array<{ id: AppView; label: string; icon: typeof Home }> = [
-  { id: 'home', label: 'Home', icon: Home },
-  { id: 'student', label: 'Student Portal', icon: LayoutDashboard },
-  { id: 'map', label: 'Campus Map', icon: MapPin },
-  { id: 'track', label: 'Track Ticket', icon: TicketIcon },
-  { id: 'admin', label: 'Admin Center', icon: Shield },
+const NAV_ITEMS: Array<{ id: AppView; label: string; icon: LucideIcon; group: 'main' | 'life' | 'manage' }> = [
+  { id: 'home', label: 'Overview', icon: Home, group: 'main' },
+  { id: 'map', label: 'Campus map', icon: MapPin, group: 'main' },
+  { id: 'student', label: 'Report an issue', icon: ClipboardPlus, group: 'main' },
+  { id: 'track', label: 'Track a report', icon: Ticket, group: 'main' },
+  { id: 'campus-life', label: 'Campus life', icon: Megaphone, group: 'main' },
+  { id: 'notices', label: 'Notice board', icon: Megaphone, group: 'life' },
+  { id: 'events', label: 'Events', icon: CalendarDays, group: 'life' },
+  { id: 'lost-found', label: 'Lost & found', icon: Package, group: 'life' },
+  { id: 'facilities', label: 'Facilities', icon: MapPin, group: 'life' },
+  { id: 'suggestions', label: 'Suggestion box', icon: Lightbulb, group: 'life' },
+  { id: 'admin', label: 'Admin centre', icon: ShieldCheck, group: 'manage' },
 ];
+
+const PAGE_TITLES: Record<AppView, string> = {
+  home: 'Overview',
+  student: 'Report an issue',
+  map: 'Campus map',
+  track: 'Track a report',
+  'campus-life': 'Campus life',
+  notices: 'Notice board',
+  events: 'Events',
+  'lost-found': 'Lost & found',
+  facilities: 'Facilities',
+  suggestions: 'Suggestion box',
+  admin: 'Admin centre',
+};
+
+const CAMPUS_LIFE_VIEW_BY_TAB: Record<CampusLifeTab, AppView> = {
+  updates: 'notices',
+  events: 'events',
+  'lost-found': 'lost-found',
+  directory: 'facilities',
+  suggestions: 'suggestions',
+};
 
 export default function App() {
   const [view, setView] = useState<AppView>('home');
   const [theme, setTheme] = useState<'dark' | 'light'>(() => loadTheme());
   const [selectedCampus, setSelectedCampus] = useState<Institution>('NMIET');
-  const [tickets, setTickets] = useState<Ticket[]>(() => {
+  const [tickets, setTickets] = useState<CampusTicket[]>(() => {
     const stored = loadTickets();
     return stored.length > 0 ? stored : buildDemoTickets();
   });
-  const [locations, setLocations] = useState<CampusLocation[]>(() =>
-    loadLocations(DEFAULT_CAMPUS_LOCATIONS),
-  );
+  const [locations, setLocations] = useState<CampusLocation[]>(() => loadLocations(DEFAULT_CAMPUS_LOCATIONS));
   const [announcements, setAnnouncements] = useState<CampusAnnouncement[]>(() =>
     loadAnnouncements(DEFAULT_ANNOUNCEMENTS),
   );
   const [notifications, setNotifications] = useState<AppNotification[]>(() =>
     loadNotifications(DEFAULT_NOTIFICATIONS),
   );
-  const [profile, setProfile] = useState<UserProfile>(() => loadProfile());
+  const [lostFoundItems, setLostFoundItems] = useState<LostFoundItem[]>(() => loadLostFoundItems(DEMO_LOST_FOUND));
+  const [suggestions, setSuggestions] = useState<CampusSuggestion[]>(() => loadSuggestions());
+  const [favouriteLocationIds, setFavouriteLocationIds] = useState<string[]>(() => loadFavouriteLocations());
+  const [mapFocusLocationId, setMapFocusLocationId] = useState<string | null>(null);
+  const [campusLifeInitialTab, setCampusLifeInitialTab] = useState<'updates' | 'events' | 'lost-found' | 'directory'| 'suggestions'>('updates');
 
-  // Cross-view helpers
   const [trackingQuery, setTrackingQuery] = useState('');
   const [mapPickerMode, setMapPickerMode] = useState(false);
   const [preselectedLocId, setPreselectedLocId] = useState<string | null>(null);
-
-  // Header popovers
   const [globalSearch, setGlobalSearch] = useState('');
   const [showNotifs, setShowNotifs] = useState(false);
-  const [showProfile, setShowProfile] = useState(false);
 
-  // Sync theme to <html>
   useEffect(() => {
     const root = document.documentElement;
-    if (theme === 'dark') {
-      root.classList.add('dark');
-    } else {
-      root.classList.remove('dark');
-    }
+    root.classList.toggle('dark', theme === 'dark');
     saveTheme(theme);
   }, [theme]);
 
@@ -102,7 +136,9 @@ export default function App() {
   useEffect(() => saveLocations(locations), [locations]);
   useEffect(() => saveAnnouncements(announcements), [announcements]);
   useEffect(() => saveNotifications(notifications), [notifications]);
-  useEffect(() => saveProfile(profile), [profile]);
+  useEffect(() => saveLostFoundItems(lostFoundItems), [lostFoundItems]);
+  useEffect(() => saveSuggestions(suggestions), [suggestions]);
+  useEffect(() => saveFavouriteLocations(favouriteLocationIds), [favouriteLocationIds]);
 
   const stats = useMemo(() => computeStats(tickets), [tickets]);
   const unreadCount = useMemo(() => notifications.filter((n) => !n.read).length, [notifications]);
@@ -111,16 +147,16 @@ export default function App() {
     setView(next);
     if (next !== 'map') setMapPickerMode(false);
     setShowNotifs(false);
-    setShowProfile(false);
+    setGlobalSearch('');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }, []);
 
   const handleSubmitReport = useCallback(
-    (report: IssueReportInput): Ticket => {
+    (report: IssueReportInput): CampusTicket => {
       const id = generateTicketId(report.institution, tickets);
       const priority = calculatePriority(report, tickets);
       const now = new Date().toISOString();
-      const created: Ticket = {
+      const created: CampusTicket = {
         ...report,
         id,
         createdAt: now,
@@ -159,19 +195,16 @@ export default function App() {
   );
 
   const handleUpdateTicket = useCallback(
-    (
-      id: string,
-      updates: { status?: TicketStatus; department?: string; resolutionNotes?: string },
-    ) => {
+    (id: string, updates: { status?: TicketStatus; department?: string; resolutionNotes?: string }) => {
       const now = new Date().toISOString();
       setTickets((prev) =>
-        prev.map((t) => {
-          if (t.id !== id) return t;
-          const nextStatus = updates.status ?? t.status;
-          const statusChanged = updates.status && updates.status !== t.status;
+        prev.map((ticket) => {
+          if (ticket.id !== id) return ticket;
+          const nextStatus = updates.status ?? ticket.status;
+          const statusChanged = updates.status && updates.status !== ticket.status;
           const nextHistory = statusChanged
             ? [
-                ...t.statusHistory,
+                ...ticket.statusHistory,
                 {
                   status: nextStatus,
                   timestamp: now,
@@ -179,15 +212,15 @@ export default function App() {
                   updatedBy: 'Admin Control Center',
                 },
               ]
-            : t.statusHistory;
+            : ticket.statusHistory;
 
           return {
-            ...t,
+            ...ticket,
             status: nextStatus,
-            department: updates.department ?? t.department,
-            resolutionNotes: updates.resolutionNotes ?? t.resolutionNotes,
+            department: updates.department ?? ticket.department,
+            resolutionNotes: updates.resolutionNotes ?? ticket.resolutionNotes,
             updatedAt: now,
-            resolvedAt: nextStatus === 'Resolved' ? (t.resolvedAt ?? now) : undefined,
+            resolvedAt: nextStatus === 'Resolved' ? (ticket.resolvedAt ?? now) : undefined,
             statusHistory: nextHistory,
           };
         }),
@@ -201,6 +234,9 @@ export default function App() {
     setTickets(buildDemoTickets());
     setLocations(DEFAULT_CAMPUS_LOCATIONS);
     setAnnouncements(DEFAULT_ANNOUNCEMENTS);
+    setLostFoundItems(DEMO_LOST_FOUND);
+    setSuggestions([]);
+    setFavouriteLocationIds([]);
   }, []);
 
   const handleQuickTrack = useCallback(
@@ -214,289 +250,351 @@ export default function App() {
   const globalResults = useMemo(() => {
     const q = globalSearch.trim().toLowerCase();
     if (!q) return [];
-    return tickets
-      .filter((t) => `${t.id} ${t.institution} ${t.category} ${t.building}`.toLowerCase().includes(q))
-      .slice(0, 5);
-  }, [globalSearch, tickets]);
+    const results: Array<{ id: string; type: 'ticket' | 'location' | 'notice' | 'event' | 'lost-found'; title: string; subtitle: string }> = [];
+    tickets.filter((ticket) => `${ticket.id} ${ticket.institution} ${ticket.category} ${ticket.building} ${ticket.roomNumber}`.toLowerCase().includes(q))
+      .slice(0, 3).forEach((ticket) => results.push({ id: ticket.id, type: 'ticket', title: ticket.id, subtitle: `${ticket.category} · ${ticket.building}` }));
+    locations.filter((location) => `${location.name} ${location.buildingCode} ${location.facilityType} ${location.floorInfo} ${location.description} ${location.institution}`.toLowerCase().includes(q))
+      .slice(0, 4).forEach((location) => results.push({ id: location.id, type: 'location', title: location.name, subtitle: `${location.facilityType} · ${location.institution}` }));
+    announcements.filter((notice) => `${notice.title} ${notice.message} ${notice.institution}`.toLowerCase().includes(q))
+      .slice(0, 2).forEach((notice) => results.push({ id: notice.id, type: 'notice', title: notice.title, subtitle: `${notice.institution} · Campus notice` }));
+    DEMO_CAMPUS_EVENTS.filter((event) => `${event.title} ${event.description} ${event.venue} ${event.category}`.toLowerCase().includes(q))
+      .slice(0, 2).forEach((event) => results.push({ id: event.id, type: 'event', title: event.title, subtitle: `${event.category} · Campus event` }));
+    lostFoundItems.filter((item) => `${item.itemName} ${item.description} ${item.location}`.toLowerCase().includes(q))
+      .slice(0, 2).forEach((item) => results.push({ id: item.id, type: 'lost-found', title: item.itemName, subtitle: `${item.kind} item · Lost & found` }));
+    return results.slice(0, 8);
+  }, [globalSearch, tickets, locations, announcements, lostFoundItems]);
+
+  const handleOpenMapLocation = useCallback((location: CampusLocation) => {
+    setMapFocusLocationId(location.id);
+    navigate('map');
+  }, [navigate]);
+
+  const handleToggleFavourite = useCallback((id: string) => {
+    setFavouriteLocationIds((prev) => prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]);
+  }, []);
+
+  const handleUpdateLostFoundItem = useCallback((id: string, status: LostFoundItem['status']) => {
+    setLostFoundItems((prev) => prev.map((item) => item.id === id ? { ...item, status } : item));
+  }, []);
+
+  const handleAddSuggestion = useCallback((suggestion: CampusSuggestion) => {
+    setSuggestions((prev) => [suggestion, ...prev]);
+    setNotifications((prev) => [{
+      id: `notif-${Date.now()}`,
+      title: 'Campus suggestion received',
+      message: `A suggestion was shared under ${suggestion.category}.`,
+      timestamp: suggestion.createdAt,
+      read: false,
+      type: 'system',
+    }, ...prev]);
+  }, []);
+
+  const handleCampusLifeTabChange = useCallback((tab: CampusLifeTab) => {
+    setCampusLifeInitialTab(tab);
+    navigate(CAMPUS_LIFE_VIEW_BY_TAB[tab]);
+  }, [navigate]);
 
   return (
-    <div className="flex min-h-screen flex-col bg-slate-50 text-slate-900 transition-colors dark:bg-[#060913] dark:text-slate-100">
-      {/* Floating Glass Navbar */}
-      <header className="sticky top-0 z-50 border-b border-slate-200/80 bg-white/80 backdrop-blur-xl dark:border-white/[0.07] dark:bg-[#060913]/80">
-        <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-3 px-4 sm:px-6 lg:px-8">
-          <button type="button" onClick={() => navigate('home')} aria-label="CampusPulse Home">
-            <CampusPulseLogo size="sm" />
-          </button>
+    <div className="app-shell app-workspace">
+      <aside className="workspace-sidebar">
+        <button type="button" onClick={() => navigate('home')} className="sidebar-brand" aria-label="CampusPulse overview">
+          <CampusPulseLogo size="md" />
+        </button>
 
-          {/* Desktop Nav */}
-          <nav aria-label="Main navigation" className="hidden md:block">
-            <ul className="flex items-center gap-1 rounded-2xl border border-slate-200/80 bg-slate-100/70 p-1 dark:border-white/[0.08] dark:bg-white/[0.03]">
-              {NAV_ITEMS.map(({ id, label, icon: Icon }) => {
-                const active = view === id;
-                return (
-                  <li key={id}>
-                    <button
-                      type="button"
-                      onClick={() => navigate(id)}
-                      className={`flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-medium transition-all duration-200 ${
-                        active
-                          ? 'bg-white text-slate-900 shadow-sm dark:bg-white/[0.1] dark:text-white dark:shadow-none'
-                          : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100'
-                      }`}
-                    >
-                      <Icon className={`h-3.5 w-3.5 ${active ? 'text-indigo-500 dark:text-cyan-400' : ''}`} aria-hidden="true" />
-                      {label}
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
+        <div className="sidebar-campus-card">
+          <span className="sidebar-campus-mark">SV</span>
+          <span className="sidebar-campus-copy">
+            <strong>Samarth Vidya Sankul</strong>
+            <small>NMIET · NCER campus</small>
+          </span>
+          <span className="sidebar-campus-status" title="Campus platform available" />
+        </div>
+
+        <div className="sidebar-group">
+          <p className="sidebar-label">WORKSPACE</p>
+          <nav aria-label="Main navigation" className="sidebar-nav">
+            {NAV_ITEMS.filter((item) => item.group === 'main' && ['home', 'map', 'student', 'track', 'campus-life'].includes(item.id)).map(({ id, label, icon: Icon }) => (
+              <button
+                key={id}
+                type="button"
+                onClick={() => navigate(id)}
+                className={`sidebar-link ${view === id ? 'active' : ''}`}
+                aria-current={view === id ? 'page' : undefined}
+              >
+                <Icon size={17} strokeWidth={1.8} />
+                <span>{label}</span>
+                {view === id && <span className="sidebar-active-mark" />}
+              </button>
+            ))}
           </nav>
+        </div>
 
-          {/* Right Utilities: Global Search, Notifications, Theme, Profile */}
-          <div className="relative flex items-center gap-2">
-            <div className="relative hidden lg:block">
-              <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+        <div className="sidebar-group sidebar-life-group">
+          <p className="sidebar-label">CAMPUS LIFE</p>
+          <nav aria-label="Campus life navigation" className="sidebar-nav">
+            {NAV_ITEMS.filter((item) => item.group === 'life').map(({ id, label, icon: Icon }) => (
+              <button
+                key={id}
+                type="button"
+                onClick={() => {
+                  const tab = id === 'notices' ? 'updates' : id === 'events' ? 'events' : id === 'lost-found' ? 'lost-found' : id === 'facilities' ? 'directory' : 'suggestions';
+                  setCampusLifeInitialTab(tab);
+                  navigate(id);
+                }}
+                className={`sidebar-link ${view === id ? 'active' : ''}`}
+                aria-current={view === id ? 'page' : undefined}
+              >
+                <Icon size={17} strokeWidth={1.8} />
+                <span>{label}</span>
+                {view === id && <span className="sidebar-active-mark" />}
+              </button>
+            ))}
+          </nav>
+        </div>
+
+        <div className="sidebar-group sidebar-manage-group">
+          <p className="sidebar-label">MANAGEMENT</p>
+          <nav aria-label="Management navigation" className="sidebar-nav">
+            {NAV_ITEMS.filter((item) => item.group === 'manage').map(({ id, label, icon: Icon }) => (
+              <button
+                key={id}
+                type="button"
+                onClick={() => navigate(id)}
+                className={`sidebar-link ${view === id ? 'active' : ''}`}
+                aria-current={view === id ? 'page' : undefined}
+              >
+                <Icon size={17} strokeWidth={1.8} />
+                <span>{label}</span>
+                {view === id && <span className="sidebar-active-mark" />}
+              </button>
+            ))}
+          </nav>
+        </div>
+
+        <div className="sidebar-bottom">
+          <div className="sidebar-open-note">
+            <span className="open-note-icon"><MapPin size={15} /></span>
+            <span><strong>Open campus access</strong><small>No student account needed</small></span>
+          </div>
+          <p className="sidebar-version">CAMPUSPULSE <span>v3.1</span></p>
+        </div>
+      </aside>
+
+      <div className="workspace-main">
+        <header className="workspace-topbar">
+          <div className="topbar-mobile-brand">
+            <button type="button" onClick={() => navigate('home')} aria-label="CampusPulse overview"><CampusPulseLogo size="sm" /></button>
+          </div>
+          <div className="topbar-breadcrumb">
+            <span>Workspace</span><ChevronRight size={14} /><strong>{PAGE_TITLES[view]}</strong>
+          </div>
+
+          <div className="topbar-actions">
+            <div className="topbar-search-wrap">
+              <Search size={15} className="topbar-search-icon" />
               <input
                 type="search"
                 value={globalSearch}
-                onChange={(e) => setGlobalSearch(e.target.value)}
-                placeholder="Global ticket search..."
-                className="input-cyber w-44 py-1.5 pl-8 text-xs focus:w-56"
+                onChange={(event) => setGlobalSearch(event.target.value)}
+                placeholder="Search campus, reports..."
+                aria-label="Search campus, facilities and reports"
+                className="topbar-search"
               />
               {globalResults.length > 0 && (
-                <div className="glass-card absolute right-0 top-10 z-50 w-72 p-2">
-                  {globalResults.map((t) => (
+                <div className="search-results-popover">
+                  <p className="search-results-label">CAMPUS SEARCH · {globalResults.length} RESULTS</p>
+                  {globalResults.map((result) => (
                     <button
-                      key={t.id}
+                      key={`${result.type}-${result.id}`}
                       type="button"
                       onClick={() => {
                         setGlobalSearch('');
-                        handleQuickTrack(t.id);
+                        if (result.type === 'ticket') handleQuickTrack(result.id);
+                        else if (result.type === 'location') {
+                          const location = locations.find((item) => item.id === result.id);
+                          if (location) handleOpenMapLocation(location);
+                        } else {
+                          const targetView = result.type === 'event' ? 'events' : result.type === 'lost-found' ? 'lost-found' : 'notices';
+                          navigate(targetView);
+                        }
                       }}
-                      className="flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left text-xs hover:bg-[#00E5FF]/10"
+                      className="search-result-item"
                     >
-                      <span className="font-mono font-bold text-[#00E5FF]">{t.id}</span>
-                      <span className="truncate pl-2 text-slate-500 dark:text-slate-300">{t.category}</span>
+                      <span className="search-result-icon">{result.type === 'ticket' ? <Ticket size={14} /> : result.type === 'location' ? <MapPin size={14} /> : result.type === 'event' ? <CalendarDays size={14} /> : result.type === 'lost-found' ? <Package size={14} /> : <Megaphone size={14} />}</span>
+                      <span><strong>{result.title}</strong><small>{result.subtitle}</small></span>
+                      <ChevronRight size={14} />
                     </button>
                   ))}
                 </div>
               )}
             </div>
 
-            {/* Notification Bell */}
-            <button
-              type="button"
-              onClick={() => {
-                setShowNotifs((v) => !v);
-                setShowProfile(false);
-              }}
-              aria-label="Notification center"
-              className="relative rounded-xl border border-slate-200 p-2 text-slate-600 hover:border-[#00E5FF]/50 dark:border-slate-700/80 dark:text-slate-300"
-            >
-              <Bell className="h-4 w-4" />
-              {unreadCount > 0 && (
-                <span className="absolute -right-1 -top-1 flex h-4 w-4 items-center justify-center rounded-full bg-[#00E5FF] text-[10px] font-bold text-[#070B18]">
-                  {unreadCount}
-                </span>
-              )}
-            </button>
-
-            {/* Theme Toggle */}
-            <button
-              type="button"
-              onClick={() => setTheme((t) => (t === 'dark' ? 'light' : 'dark'))}
-              aria-label="Toggle dark or light mode"
-              className="rounded-xl border border-slate-200 p-2 text-slate-600 hover:border-[#00E5FF]/50 dark:border-slate-700/80 dark:text-slate-300"
-            >
-              {theme === 'dark' ? <Sun className="h-4 w-4 text-amber-400" /> : <Moon className="h-4 w-4" />}
-            </button>
-
-            {/* Profile Button */}
-            <button
-              type="button"
-              onClick={() => {
-                setShowProfile((v) => !v);
-                setShowNotifs(false);
-              }}
-              aria-label="User profile"
-              className="flex items-center gap-1.5 rounded-xl border border-slate-200 px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:border-[#8B5CF6]/50 dark:border-slate-700/80 dark:text-slate-200"
-            >
-              <User className="h-4 w-4 text-[#8B5CF6]" />
-              <span className="hidden sm:inline">{profile.name.split(' ')[0]}</span>
-            </button>
-
-            {/* Notification Popover */}
-            {showNotifs && (
-              <div className="glass-card absolute right-0 top-12 z-50 w-80 p-4">
-                <div className="flex items-center justify-between border-b border-slate-200/70 pb-2 dark:border-slate-800">
-                  <span className="text-xs font-bold">Notification Center (Local)</span>
+            <div className="topbar-notifications-wrap">
+              <button
+                type="button"
+                onClick={() => setShowNotifs((current) => !current)}
+                aria-label="Notification centre"
+                aria-expanded={showNotifs}
+                className={`topbar-icon-button ${showNotifs ? 'is-active' : ''}`}
+              >
+                <Bell size={17} />
+                {unreadCount > 0 && <span className="notification-count">{unreadCount}</span>}
+              </button>
+              {showNotifs && (
+                <div className="notifications-popover">
+                  <div className="popover-heading">
+                    <div><strong>Notifications</strong><small>{unreadCount} unread updates</small></div>
+                    <button type="button" onClick={() => setShowNotifs(false)} aria-label="Close notifications"><X size={16} /></button>
+                  </div>
                   <button
                     type="button"
-                    onClick={() => setNotifications((prev) => prev.map((n) => ({ ...n, read: true })))}
-                    className="text-[11px] font-semibold text-[#00E5FF] hover:underline"
+                    onClick={() => setNotifications((prev) => prev.map((notification) => ({ ...notification, read: true })))}
+                    className="mark-read-button"
                   >
-                    Mark all read
+                    Mark all as read
                   </button>
+                  <div className="notification-list">
+                    {notifications.slice(0, 8).map((notification) => (
+                      <article key={notification.id} className={`notification-item ${notification.read ? '' : 'unread'}`}>
+                        <span className="notification-dot" />
+                        <div>
+                          <strong>{notification.title}</strong>
+                          <p>{notification.message}</p>
+                          <small>{formatRelativeTime(notification.timestamp)}</small>
+                        </div>
+                      </article>
+                    ))}
+                    {notifications.length === 0 && <p className="notification-empty">You're all caught up.</p>}
+                  </div>
                 </div>
-                <div className="mt-2 max-h-64 space-y-2 overflow-y-auto">
-                  {notifications.map((n) => (
-                    <div
-                      key={n.id}
-                      className={`rounded-lg p-2.5 text-xs ${
-                        n.read ? 'opacity-65' : 'bg-[#00E5FF]/10 border border-[#00E5FF]/20'
-                      }`}
-                    >
-                      <div className="flex justify-between">
-                        <span className="font-bold">{n.title}</span>
-                        <span className="font-mono text-[10px] text-slate-400">
-                          {formatRelativeTime(n.timestamp)}
-                        </span>
-                      </div>
-                      <p className="mt-0.5 text-[11px] text-slate-600 dark:text-slate-300">{n.message}</p>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
+              )}
+            </div>
 
-            {/* Profile Popover */}
-            {showProfile && (
-              <div className="glass-card absolute right-0 top-12 z-50 w-72 space-y-3 p-4">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-bold">Campus Profile (Demo)</span>
-                  <button type="button" onClick={() => setShowProfile(false)} aria-label="Close profile">
-                    <X className="h-4 w-4 text-slate-400" />
-                  </button>
-                </div>
-                <input
-                  type="text"
-                  value={profile.name}
-                  onChange={(e) => setProfile({ ...profile, name: e.target.value })}
-                  className="input-cyber text-xs"
-                  placeholder="Display Name"
-                />
-                <select
-                  value={profile.institution}
-                  onChange={(e) => {
-                    const inst = e.target.value as Institution;
-                    setProfile({ ...profile, institution: inst });
-                    setSelectedCampus(inst);
-                  }}
-                  className="input-cyber text-xs"
-                >
-                  <option value="NMIET">NMIET</option>
-                  <option value="NCER">NCER</option>
-                </select>
-                <p className="text-[10px] text-slate-400">
-                  Prototype profile stored locally in your browser. No passwords or real authentication are used.
-                </p>
-              </div>
-            )}
+            <button
+              type="button"
+              onClick={() => setTheme((current) => (current === 'dark' ? 'light' : 'dark'))}
+              aria-label="Toggle light and dark theme"
+              className="topbar-icon-button theme-button"
+              title={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
+            >
+              {theme === 'dark' ? <Sun size={17} /> : <Moon size={17} />}
+            </button>
           </div>
-        </div>
+        </header>
 
-        {/* Mobile Nav */}
-        <nav aria-label="Mobile navigation" className="flex border-t border-slate-200/60 px-2 py-1.5 dark:border-slate-800 md:hidden">
-          {NAV_ITEMS.map(({ id, label, icon: Icon }) => {
-            const active = view === id;
-            return (
-              <button
-                key={id}
-                type="button"
-                onClick={() => navigate(id)}
-                className={`flex flex-1 flex-col items-center gap-0.5 rounded-lg py-1 text-[10px] font-semibold ${
-                  active ? 'text-[#00E5FF]' : 'text-slate-500 dark:text-slate-400'
-                }`}
-              >
-                <Icon className="h-4 w-4" />
-                {label.split(' ')[0]}
-              </button>
-            );
-          })}
-        </nav>
-      </header>
+        <main key={view} className="app-main animate-page-enter flex-1">
+          {view === 'home' && (
+            <HomeView
+              selectedCampus={selectedCampus}
+              onSelectCampus={setSelectedCampus}
+              onNavigate={navigate}
+              stats={stats}
+              tickets={tickets}
+              announcements={announcements}
+              locations={locations}
+              events={DEMO_CAMPUS_EVENTS}
+              lostFoundCount={lostFoundItems.filter((item) => item.status === 'Open').length}
+              noticeCount={announcements.length}
+              suggestionCount={suggestions.length}
+              favouriteLocationIds={favouriteLocationIds}
+              onOpenMapLocation={handleOpenMapLocation}
+              onQuickTrack={handleQuickTrack}
+            />
+          )}
 
-      {/* Main Content with smooth page transition */}
-      <main key={view} className="animate-page-enter flex-1">
-        {view === 'home' && (
-          <HomeView
-            selectedCampus={selectedCampus}
-            onSelectCampus={setSelectedCampus}
-            onNavigate={navigate}
-            stats={stats}
-            tickets={tickets}
-            announcements={announcements}
-            onQuickTrack={handleQuickTrack}
-          />
-        )}
+          {view === 'student' && (
+            <StudentDashboard
+              selectedCampus={selectedCampus}
+              locations={locations}
+              tickets={tickets}
+              preselectedLocationId={preselectedLocId}
+              onClearPreselectedLocation={() => setPreselectedLocId(null)}
+              onOpenMapPicker={() => {
+                setMapPickerMode(true);
+                navigate('map');
+              }}
+              onSubmit={handleSubmitReport}
+              onTrackTicket={handleQuickTrack}
+            />
+          )}
 
-        {view === 'student' && (
-          <StudentDashboard
-            selectedCampus={selectedCampus}
-            locations={locations}
-            tickets={tickets}
-            preselectedLocationId={preselectedLocId}
-            onClearPreselectedLocation={() => setPreselectedLocId(null)}
-            onOpenMapPicker={() => {
-              setMapPickerMode(true);
-              navigate('map');
-            }}
-            onSubmit={handleSubmitReport}
-            onTrackTicket={handleQuickTrack}
-          />
-        )}
+          {view === 'map' && (
+            <CampusMap
+              locations={locations}
+              tickets={tickets}
+              pickerMode={mapPickerMode}
+              theme={theme}
+              focusLocationId={mapFocusLocationId}
+              favouriteLocationIds={favouriteLocationIds}
+              onToggleFavourite={handleToggleFavourite}
+              onSelectForReport={(location) => {
+                setPreselectedLocId(location.id);
+                if (location.institution !== 'Shared') setSelectedCampus(location.institution);
+                setMapPickerMode(false);
+                navigate('student');
+              }}
+              onTrackTicket={handleQuickTrack}
+            />
+          )}
 
-        {view === 'map' && (
-          <CampusMap
-            locations={locations}
-            tickets={tickets}
-            pickerMode={mapPickerMode}
-            theme={theme}
-            onSelectForReport={(loc) => {
-              setPreselectedLocId(loc.id);
-              if (loc.institution !== 'Shared') setSelectedCampus(loc.institution);
-              setMapPickerMode(false);
-              navigate('student');
-            }}
-            onTrackTicket={handleQuickTrack}
-          />
-        )}
+          {view === 'track' && <TicketTracking tickets={tickets} initialQuery={trackingQuery} />}
 
-        {view === 'track' && <TicketTracking tickets={tickets} initialQuery={trackingQuery} />}
+          {(['campus-life', 'notices', 'events', 'lost-found', 'facilities', 'suggestions'] as AppView[]).includes(view) && (
+            <CampusLife
+              announcements={announcements}
+              initialTab={view === 'notices' ? 'updates' : view === 'events' ? 'events' : view === 'lost-found' ? 'lost-found' : view === 'facilities' ? 'directory' : view === 'suggestions' ? 'suggestions' : campusLifeInitialTab}
+              events={DEMO_CAMPUS_EVENTS}
+              locations={locations}
+              lostFoundItems={lostFoundItems}
+              favouriteLocationIds={favouriteLocationIds}
+              onToggleFavourite={handleToggleFavourite}
+              onOpenMap={handleOpenMapLocation}
+              onAddLostFoundItem={(item) => setLostFoundItems((prev) => [item, ...prev])}
+              onUpdateLostFoundItem={handleUpdateLostFoundItem}
+              suggestions={suggestions}
+              onAddSuggestion={handleAddSuggestion}
+              onTabChange={handleCampusLifeTabChange}
+            />
+          )}
 
-        {view === 'admin' && (
-          <AdminDashboard
-            tickets={tickets}
-            locations={locations}
-            announcements={announcements}
-            onUpdateTicket={handleUpdateTicket}
-            onUpdateLocation={(updated) =>
-              setLocations((prev) => prev.map((l) => (l.id === updated.id ? updated : l)))
-            }
-            onAddLocation={(created) => setLocations((prev) => [...prev, created])}
-            onAddAnnouncement={(ann) =>
-              setAnnouncements((prev) => [
-                { ...ann, id: `ann-${Date.now()}`, createdAt: new Date().toISOString() },
-                ...prev,
-              ])
-            }
-            onResetDemo={handleResetDemo}
-          />
-        )}
-      </main>
+          {view === 'admin' && (
+            <AdminDashboard
+              tickets={tickets}
+              locations={locations}
+              announcements={announcements}
+              onUpdateTicket={handleUpdateTicket}
+              onUpdateLocation={(updated) =>
+                setLocations((prev) => prev.map((location) => (location.id === updated.id ? updated : location)))
+              }
+              onAddLocation={(created) => setLocations((prev) => [...prev, created])}
+              onAddAnnouncement={(announcement) =>
+                setAnnouncements((prev) => [
+                  { ...announcement, id: `ann-${Date.now()}`, createdAt: new Date().toISOString() },
+                  ...prev,
+                ])
+              }
+              onResetDemo={handleResetDemo}
+            />
+          )}
+        </main>
 
-      {/* Footer */}
-      <footer className="border-t border-slate-200/70 bg-white/60 py-6 text-center text-xs text-slate-500 dark:border-slate-800 dark:bg-[#070B18]/90 dark:text-slate-400">
-        <p>
-          <strong className="text-slate-800 dark:text-white">CAMPUSPULSE</strong> — The Future of Campus Management •
-          NMIET &amp; NCER, Vishnupuri, Talegaon Dabhade, Pune 410507
-        </p>
-        <p className="mt-1 text-[11px] opacity-80">
-          Prototype demonstration mode: data persists locally in browser LocalStorage. Priority Engine uses a
-          transparent rule-based 0–100 algorithm.
-        </p>
-      </footer>
+        <footer className="app-footer">
+          <span>© {new Date().getFullYear()} CampusPulse</span>
+          <span>Samarth Vidya Sankul · NMIET &amp; NCER · Vishnupuri, Talegaon Dabhade</span>
+          <span>Prototype · Data stored locally in this browser</span>
+        </footer>
+      </div>
+
+      <nav aria-label="Mobile navigation" className="workspace-mobile-nav">
+        {NAV_ITEMS.filter((item) => item.group === 'main' && ['home', 'map', 'student', 'track', 'campus-life'].includes(item.id)).map(({ id, label, icon: Icon }) => (
+          <button key={id} type="button" onClick={() => navigate(id)} className={view === id ? 'active' : ''}>
+            <Icon size={18} /><span>{label === 'Report an issue' ? 'Report' : label === 'Track a report' ? 'Track' : label}</span>
+          </button>
+        ))}
+        <button type="button" onClick={() => navigate('admin')} className={view === 'admin' ? 'active' : ''}>
+          <ShieldCheck size={18} /><span>Admin</span>
+        </button>
+      </nav>
     </div>
   );
 }

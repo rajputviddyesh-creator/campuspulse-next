@@ -14,6 +14,9 @@ interface CampusMap3DProps {
   navFrom?: CampusLocation;
   navTo?: CampusLocation;
   onSelectForReport: (location: CampusLocation) => void;
+  onSelectLocation?: (location: CampusLocation) => void;
+  selectedLocationId?: string;
+  currentPosition?: [number, number] | null;
   onSwitchTo2D: () => void;
 }
 
@@ -25,9 +28,9 @@ function buildOsmFallbackStyle(theme: 'dark' | 'light'): maplibregl.StyleSpecifi
     sources: {
       osm: {
         type: 'raster',
-        tiles: ['https://tile.openstreetmap.org/{z}/{x}/{y}.png'],
+        tiles: ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'],
         tileSize: 256,
-        attribution: '&copy; OpenStreetMap contributors',
+        attribution: 'Tiles &copy; Esri — Source: Esri, Maxar, Earthstar Geographics, and the GIS User Community',
       },
     },
     layers: [
@@ -58,6 +61,9 @@ export function CampusMap3D({
   navFrom,
   navTo,
   onSelectForReport,
+  onSelectLocation,
+  selectedLocationId,
+  currentPosition,
   onSwitchTo2D,
 }: CampusMap3DProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -65,7 +71,7 @@ export function CampusMap3D({
   const markersRef = useRef<maplibregl.Marker[]>([]);
 
   const [sourceMode, setSourceMode] = useState<'loading' | 'vector3d' | 'osm-fallback' | 'webgl-error'>('loading');
-  const [pitch, setPitch] = useState(55);
+  const [pitch, setPitch] = useState(60);
   const [bearing, setBearing] = useState(-18);
 
   // Initialize MapLibre 3D instance
@@ -78,10 +84,9 @@ export function CampusMap3D({
         container: containerRef.current,
         style: OPENFREEMAP_STYLE,
         center: [CAMPUS_CENTER[1], CAMPUS_CENTER[0]],
-        zoom: 17,
-        pitch: 55,
+        zoom: 18,
+        pitch: 60,
         bearing: -18,
-        antialias: true,
         attributionControl: false,
       });
     } catch {
@@ -197,9 +202,10 @@ export function CampusMap3D({
 
       const el = document.createElement('div');
       el.className = 'cursor-pointer';
-      const size = isHub ? 34 : 26;
+      const selected = selectedLocationId === loc.id;
+      const size = selected ? 40 : isHub ? 34 : 26;
       el.innerHTML = `
-        <div style="position:relative;width:${size}px;height:${size}px;border-radius:9999px;background:${color}25;border:2px solid ${color};box-shadow:0 0 14px ${color}88;display:flex;align-items:center;justify-content:center;backdrop-filter:blur(4px);">
+        <div style="position:relative;width:${size}px;height:${size}px;border-radius:9999px;background:${color}25;border:2px solid ${color};box-shadow:${selected ? `0 0 0 5px ${color}33,0 3px 12px #10182866` : `0 0 14px ${color}88`};display:flex;align-items:center;justify-content:center;backdrop-filter:blur(4px);">
           <div style="width:${isHub ? 12 : 8}px;height:${isHub ? 12 : 8}px;border-radius:9999px;background:${color};"></div>
           ${
             issueCount > 0
@@ -208,6 +214,8 @@ export function CampusMap3D({
           }
         </div>
       `;
+
+      el.addEventListener('click', () => onSelectLocation?.(loc));
 
       const popupNode = document.createElement('div');
       popupNode.className = 'min-w-[210px] space-y-2 p-1 text-xs';
@@ -238,7 +246,17 @@ export function CampusMap3D({
 
       markersRef.current.push(marker);
     });
-  }, [locations, openTickets, showIssues, onSelectForReport]);
+
+    if (currentPosition) {
+      const currentEl = document.createElement('div');
+      currentEl.title = 'My current location';
+      currentEl.innerHTML = '<div style="width:18px;height:18px;border:3px solid #fff;border-radius:50%;background:#315f9e;box-shadow:0 0 0 6px #315f9e44,0 2px 9px #10182866;"></div>';
+      const currentMarker = new maplibregl.Marker({ element: currentEl, anchor: 'center' })
+        .setLngLat([currentPosition[1], currentPosition[0]])
+        .addTo(map);
+      markersRef.current.push(currentMarker);
+    }
+  }, [locations, openTickets, showIssues, onSelectForReport, onSelectLocation, selectedLocationId, currentPosition]);
 
   // Update walking route GeoJSON
   useEffect(() => {
@@ -279,7 +297,7 @@ export function CampusMap3D({
 
   if (sourceMode === 'webgl-error') {
     return (
-      <div className="flex h-[580px] flex-col items-center justify-center rounded-xl border border-slate-700/50 bg-[#060913] p-6 text-center">
+      <div className="flex h-full min-h-[500px] w-full flex-col items-center justify-center rounded-lg border border-slate-700/50 bg-[#060913] p-6 text-center">
         <Layers className="h-10 w-10 text-amber-400" />
         <h3 className="mt-3 font-display text-lg font-bold text-white">3D WebGL View Unavailable</h3>
         <p className="mt-1 max-w-md text-xs text-slate-400">
@@ -294,7 +312,7 @@ export function CampusMap3D({
   }
 
   return (
-    <div className="relative h-[580px] w-full overflow-hidden rounded-xl bg-[#060913]">
+    <div className="relative h-full min-h-[500px] w-full overflow-hidden rounded-lg bg-[#060913]">
       <div
         ref={containerRef}
         className={`h-full w-full ${theme === 'dark' && sourceMode === 'vector3d' ? 'brightness-90 contrast-110' : ''}`}
@@ -311,8 +329,8 @@ export function CampusMap3D({
                 : 'animate-pulse bg-cyan-400'
           }`}
         />
-        {sourceMode === 'vector3d' && '3D OpenFreeMap (OSM Building Footprints)'}
-        {sourceMode === 'osm-fallback' && '3D Perspective (Free OSM Raster Fallback)'}
+        {sourceMode === 'vector3d' && '3D buildings where map footprints are available'}
+        {sourceMode === 'osm-fallback' && 'Tilted satellite fallback · no building-height data'}
         {sourceMode === 'loading' && 'Loading 3D Campus Scene...'}
       </div>
 
@@ -362,12 +380,12 @@ export function CampusMap3D({
           type="button"
           title="Reset 3D Camera"
           onClick={() => {
-            setPitch(55);
+            setPitch(60);
             setBearing(-18);
             mapRef.current?.flyTo({
               center: [CAMPUS_CENTER[1], CAMPUS_CENTER[0]],
-              zoom: 17,
-              pitch: 55,
+              zoom: 18,
+              pitch: 60,
               bearing: -18,
             });
           }}

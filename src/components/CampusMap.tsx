@@ -1,19 +1,28 @@
 import { useEffect, useMemo, useState } from 'react';
-import { MapContainer, Marker, Polyline, Popup, TileLayer, CircleMarker, useMap } from 'react-leaflet';
+import type { CSSProperties } from 'react';
+import { MapContainer, Marker, Polyline, Popup, Tooltip, TileLayer, CircleMarker, ZoomControl, ScaleControl, useMap } from 'react-leaflet';
 import L from 'leaflet';
 import {
-  AlertTriangle,
+  AlertCircle,
+  ArrowLeftRight,
+  Bookmark,
+  BookmarkCheck,
+  Check,
   CheckCircle2,
   Compass,
-  Layers,
+  ExternalLink,
+  LocateFixed,
+  Map as MapIcon,
   MapPin,
   Navigation,
   Search,
   ShieldCheck,
+  SlidersHorizontal,
+  Star,
   Target,
+  X,
 } from 'lucide-react';
 import type { CampusLocation, FacilityType, Institution, Ticket } from '../types';
-import { FACILITY_TYPES } from '../types';
 import { CAMPUS_CENTER, FACILITY_COLORS } from '../lib/campusData';
 import { InstitutionBadge, PriorityBadge } from './Shared';
 import { CampusMap3D } from './CampusMap3D';
@@ -23,35 +32,31 @@ interface CampusMapProps {
   tickets: Ticket[];
   pickerMode: boolean;
   theme?: 'dark' | 'light';
+  focusLocationId?: string | null;
+  favouriteLocationIds: string[];
+  onToggleFavourite: (id: string) => void;
   onSelectForReport: (location: CampusLocation) => void;
   onTrackTicket: (ticketId: string) => void;
 }
 
-function createFacilityIcon(color: string, isHub: boolean, issueCount: number): L.DivIcon {
-  const size = isHub ? 34 : 26;
-  const badge =
-    issueCount > 0
-      ? `<span style="position:absolute;top:-5px;right:-5px;background:#ef4444;color:#fff;font-size:10px;font-weight:700;border-radius:9999px;min-width:16px;height:16px;display:flex;align-items:center;justify-content:center;padding:0 3px;border:1.5px solid #070B18;">${issueCount}</span>`
-      : '';
-
+function createFacilityIcon(color: string, selected: boolean, issueCount: number): L.DivIcon {
+  const size = selected ? 42 : 30;
+  const badge = issueCount > 0
+    ? `<span style="position:absolute;right:-6px;top:-6px;display:flex;min-width:17px;height:17px;align-items:center;justify-content:center;padding:0 4px;border:2px solid white;border-radius:99px;background:#c64d4d;color:white;font:700 9px/1 Inter,Arial,sans-serif;">${issueCount}</span>`
+    : '';
   return L.divIcon({
-    className: 'custom-pulse-marker',
+    className: 'campuspulse-map-marker',
     iconSize: [size, size],
     iconAnchor: [size / 2, size / 2],
     popupAnchor: [0, -size / 2],
-    html: `
-      <div style="position:relative;width:${size}px;height:${size}px;border-radius:9999px;background:${color}22;border:2px solid ${color};box-shadow:0 0 14px ${color}88;display:flex;align-items:center;justify-content:center;backdrop-filter:blur(4px);">
-        <div style="width:${isHub ? 12 : 9}px;height:${isHub ? 12 : 9}px;border-radius:9999px;background:${color};"></div>
-        ${badge}
-      </div>
-    `,
+    html: `<div style="position:relative;width:${size}px;height:${size}px;display:flex;align-items:center;justify-content:center;border:1.5px solid ${selected ? '#ffffff' : color};border-radius:50%;background:${color};box-shadow:${selected ? `0 0 0 5px ${color}33,0 3px 12px #10182855` : '0 2px 8px #10182855'};"><span style="width:${selected ? 11 : 8}px;height:${selected ? 11 : 8}px;border-radius:50%;background:#fff;box-shadow:0 0 0 1px ${color};"></span>${badge}</div>`,
   });
 }
 
 function MapFlyTo({ center, zoom }: { center: [number, number]; zoom: number }) {
   const map = useMap();
   useEffect(() => {
-    map.flyTo(center, zoom, { duration: 0.9 });
+    map.flyTo(center, zoom, { duration: 0.75 });
   }, [center, zoom, map]);
   return null;
 }
@@ -66,429 +71,356 @@ function haversineMeters(a: [number, number], b: [number, number]): number {
   return Math.round(2 * R * Math.atan2(Math.sqrt(x), Math.sqrt(1 - x)));
 }
 
+const GROUPS = [
+  { label: 'Entrances', ids: ['main-campus-gate', 'ncer-entrance', 'nmiet-entrance'] },
+  { label: 'Academic blocks', ids: ['nmiet-wing-a', 'ncer-wing-b', 'nmiet-wing-c-library'] },
+  { label: 'Sports & workshops', ids: ['nmiet-ground', 'basketball-court', 'nmiet-workshop', 'ncer-workshop', 'nmiet-gym'] },
+  { label: 'Hostels & dining', ids: ['boys-hostel', 'girls-hostel', 'new-boys-hostel', 'hostel-mess', 'campus-canteen'] },
+  { label: 'Nearby places', ids: ['stationery-shop', 'garden-control-room', 'navin-samarth-school', 'vishnupuri-post-office', 'paisa-fund-school', 'lord-shiva-temple', 'latis-main-park', 'kohinoor-latis', 'latis-swimming-pool'] },
+];
+
 export function CampusMap({
   locations,
   tickets,
   pickerMode,
   theme = 'dark',
+  focusLocationId,
+  favouriteLocationIds,
+  onToggleFavourite,
   onSelectForReport,
   onTrackTicket,
 }: CampusMapProps) {
   const [mapMode, setMapMode] = useState<'2d' | '3d'>('2d');
+  const [baseLayer, setBaseLayer] = useState<'satellite' | 'street'>('satellite');
   const [search, setSearch] = useState('');
   const [instFilter, setInstFilter] = useState<Institution | 'All' | 'Shared'>('All');
   const [facilityFilter, setFacilityFilter] = useState<FacilityType | 'All'>('All');
+  const [directoryScope, setDirectoryScope] = useState<'all' | 'saved'>('all');
   const [showIssues, setShowIssues] = useState(true);
-  const [showHeatmap, setShowHeatmap] = useState(true);
+  const [showHeatmap, setShowHeatmap] = useState(false);
   const [mapCenter, setMapCenter] = useState<[number, number]>(CAMPUS_CENTER);
   const [mapZoom, setMapZoom] = useState<number>(17);
+  const [navFromId, setNavFromId] = useState<string>('main-campus-gate');
+  const [navToId, setNavToId] = useState<string>('nmiet-wing-a');
+  const [selectedLocationId, setSelectedLocationId] = useState<string>('nmiet-wing-a');
+  const [currentPosition, setCurrentPosition] = useState<[number, number] | null>(null);
+  const [locating, setLocating] = useState(false);
+  const [locationError, setLocationError] = useState('');
 
-  // Navigation between two campus nodes
-  const [navFromId, setNavFromId] = useState<string>('shared-gate');
-  const [navToId, setNavToId] = useState<string>('nmiet-hub');
-
-  const openTickets = useMemo(() => tickets.filter((t) => t.status !== 'Resolved'), [tickets]);
-
+  const openTickets = useMemo(() => tickets.filter((ticket) => ticket.status !== 'Resolved'), [tickets]);
   const filteredLocations = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    return locations.filter((loc) => {
-      if (instFilter !== 'All' && loc.institution !== instFilter) return false;
-      if (facilityFilter !== 'All' && loc.facilityType !== facilityFilter) return false;
-      if (q && !`${loc.name} ${loc.buildingCode} ${loc.facilityType}`.toLowerCase().includes(q)) return false;
+    const query = search.trim().toLowerCase();
+    return locations.filter((location) => {
+      if (instFilter !== 'All' && location.institution !== instFilter) return false;
+      if (facilityFilter !== 'All' && location.facilityType !== facilityFilter) return false;
+      if (directoryScope === 'saved' && !favouriteLocationIds.includes(location.id)) return false;
+      if (query && !`${location.name} ${location.buildingCode} ${location.facilityType} ${location.floorInfo} ${location.description} ${location.institution}`.toLowerCase().includes(query)) return false;
       return true;
     });
-  }, [locations, search, instFilter, facilityFilter]);
+  }, [locations, search, instFilter, facilityFilter, directoryScope, favouriteLocationIds]);
 
-  const navFrom = useMemo(() => locations.find((l) => l.id === navFromId), [locations, navFromId]);
-  const navTo = useMemo(() => locations.find((l) => l.id === navToId), [locations, navToId]);
+  const currentDeviceLocation = useMemo<CampusLocation | undefined>(() => currentPosition ? {
+    id: '__my-location__', name: 'My current location', institution: 'Shared', facilityType: 'Campus Hub',
+    lat: currentPosition[0], lng: currentPosition[1], buildingCode: 'YOU-ARE-HERE',
+    floorInfo: 'Current device location', description: 'Your location, used only for this route while the page is open.', verified: true,
+  } : undefined, [currentPosition]);
+  const navFrom = navFromId === '__my-location__' ? currentDeviceLocation : locations.find((location) => location.id === navFromId);
+  const navTo = navToId === '__my-location__' ? currentDeviceLocation : locations.find((location) => location.id === navToId);
+  const selectedLocation = useMemo(() => locations.find((location) => location.id === selectedLocationId) ?? navTo, [locations, selectedLocationId, navTo]);
+  const selectedIssues = useMemo(() => selectedLocation ? openTickets.filter((ticket) => ticket.locationId === selectedLocation.id) : [], [openTickets, selectedLocation]);
+  const routeDistance = useMemo(() => navFrom && navTo && navFrom.id !== navTo.id
+    ? haversineMeters([navFrom.lat, navFrom.lng], [navTo.lat, navTo.lng])
+    : null, [navFrom, navTo]);
 
-  const routeDistance = useMemo(() => {
-    if (!navFrom || !navTo || navFrom.id === navTo.id) return null;
-    const meters = haversineMeters([navFrom.lat, navFrom.lng], [navTo.lat, navTo.lng]);
-    const walkMins = Math.max(1, Math.round(meters / 75));
-    return { meters, walkMins };
-  }, [navFrom, navTo]);
+  const navigationGroups = useMemo(() => {
+    const knownIds = new Set(GROUPS.flatMap((group) => group.ids));
+    const known = GROUPS.map((group) => ({
+      label: group.label,
+      locations: group.ids.map((id) => locations.find((location) => location.id === id)).filter((location): location is CampusLocation => Boolean(location)),
+    })).filter((group) => group.locations.length > 0);
+    const custom = locations.filter((location) => !knownIds.has(location.id));
+    return custom.length ? [...known, { label: 'Other places', locations: custom }] : known;
+  }, [locations]);
+
+  const quickCategories: Array<{ label: string; value: FacilityType | 'All' }> = [
+    { label: 'All places', value: 'All' },
+    { label: 'Academic', value: 'Academic' },
+    { label: 'Library', value: 'Library' },
+    { label: 'Food', value: 'Canteen' },
+    { label: 'Sports', value: 'Sports' },
+    { label: 'Hostels', value: 'Hostel' },
+  ];
+
+  const quickDestinationIds = ['nmiet-wing-a', 'ncer-wing-b', 'nmiet-wing-c-library', 'nmiet-ground', 'campus-canteen', 'boys-hostel'];
+  const quickDestinations = quickDestinationIds
+    .map((id) => locations.find((location) => location.id === id))
+    .filter((location): location is CampusLocation => Boolean(location));
+
+  const fitRouteInView = (from: CampusLocation | undefined, to: CampusLocation | undefined) => {
+    if (from && to) {
+      const distance = haversineMeters([from.lat, from.lng], [to.lat, to.lng]);
+      setMapCenter([(from.lat + to.lat) / 2, (from.lng + to.lng) / 2]);
+      setMapZoom(distance > 3000 ? 14 : distance > 1500 ? 15 : distance > 800 ? 16 : distance > 350 ? 17 : 18);
+      return;
+    }
+    const location = to ?? from;
+    if (location) {
+      setMapCenter([location.lat, location.lng]);
+      setMapZoom(18);
+    }
+  };
+
+  const setDestination = (location: CampusLocation) => {
+    setSelectedLocationId(location.id);
+    setNavToId(location.id);
+    setSearch('');
+    setDirectoryScope('all');
+    setInstFilter('All');
+    setFacilityFilter('All');
+    fitRouteInView(navFrom, location);
+  };
+
+  const focusLocation = (location: CampusLocation) => {
+    setSelectedLocationId(location.id);
+    setNavToId(location.id);
+    setSearch('');
+    setDirectoryScope('all');
+    setInstFilter('All');
+    setFacilityFilter('All');
+    fitRouteInView(navFrom, location);
+  };
+
+  useEffect(() => {
+    if (!focusLocationId) return;
+    const location = locations.find((item) => item.id === focusLocationId);
+    if (location) focusLocation(location);
+    // focusLocation intentionally applies the same search and map state changes as a user selection.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [focusLocationId, locations]);
+
+  const googleWalkingUrl = navFrom && navTo
+    ? `https://www.google.com/maps/dir/?api=1&origin=${navFrom.lat},${navFrom.lng}&destination=${navTo.lat},${navTo.lng}&travelmode=walking`
+    : undefined;
+
+  const useCurrentLocation = () => {
+    if (!navigator.geolocation) {
+      setLocationError('Location access is not supported by this browser.');
+      return;
+    }
+    setLocating(true);
+    setLocationError('');
+    navigator.geolocation.getCurrentPosition(
+      (position) => {
+        const point: [number, number] = [position.coords.latitude, position.coords.longitude];
+        setCurrentPosition(point);
+        setNavFromId('__my-location__');
+        const destination = navTo ?? selectedLocation;
+        if (destination) {
+          const distance = haversineMeters(point, [destination.lat, destination.lng]);
+          setMapCenter([(point[0] + destination.lat) / 2, (point[1] + destination.lng) / 2]);
+          setMapZoom(distance > 10000 ? 11 : distance > 5000 ? 12 : distance > 2000 ? 13 : distance > 1000 ? 14 : distance > 500 ? 15 : 17);
+        } else {
+          setMapCenter(point);
+          setMapZoom(17);
+        }
+        setLocating(false);
+      },
+      (error) => {
+        setLocationError(error.code === error.PERMISSION_DENIED ? 'Location permission was denied. You can still choose a campus entrance.' : 'Could not get your location. Please try again.');
+        setLocating(false);
+      },
+      { enableHighAccuracy: true, timeout: 12000, maximumAge: 60000 },
+    );
+  };
 
   return (
-    <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
-      <div className="flex flex-wrap items-end justify-between gap-4">
+    <div className="campus-map-page">
+      <header className="map-page-heading">
         <div>
-          <span className="font-mono text-xs font-semibold uppercase tracking-widest text-[#00E5FF]">
-            Vishnupuri, Talegaon Dabhade • 410507
-          </span>
-          <h1 className="mt-1 font-display text-3xl font-bold text-slate-900 dark:text-white">
-            Interactive Smart Campus Map
-          </h1>
-          <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
-            Explore NMIET &amp; NCER facilities, inspect live reported issues, or navigate between campus blocks.
-          </p>
+          <p className="eyebrow">SAMARTH VIDYA SANKUL <span className="eyebrow-dot" /></p>
+          <h1>Campus navigation, made simple.</h1>
+          <p>Search the shared NMIET–NCER campus, tap a building to inspect it, then plan a route from an entrance or your current location.</p>
         </div>
-
-        <div className="flex flex-wrap items-center gap-3">
-          <div
-            role="group"
-            aria-label="Map view mode"
-            className="inline-flex rounded-xl border border-slate-200 bg-white/80 p-1 dark:border-white/10 dark:bg-[#0D1322]/90"
-          >
-            <button
-              type="button"
-              onClick={() => setMapMode('2d')}
-              className={`rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-all ${
-                mapMode === '2d'
-                  ? 'bg-gradient-to-r from-indigo-500 to-cyan-500 text-white shadow-sm'
-                  : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'
-              }`}
-            >
-              2D Standard
-            </button>
-            <button
-              type="button"
-              onClick={() => setMapMode('3d')}
-              className={`rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-all ${
-                mapMode === '3d'
-                  ? 'bg-gradient-to-r from-indigo-500 to-cyan-500 text-white shadow-sm'
-                  : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'
-              }`}
-            >
-              3D Perspective
-            </button>
+        <div className="map-heading-actions">
+          <div className="map-view-toggle" role="group" aria-label="Map rendering style">
+            <button type="button" onClick={() => setMapMode('2d')} className={mapMode === '2d' ? 'active' : ''}><MapIcon size={14}/> 2D map</button>
+            <button type="button" onClick={() => setMapMode('3d')} className={mapMode === '3d' ? 'active' : ''}><Compass size={14}/> 3D view</button>
           </div>
-
-          {pickerMode && (
-            <div className="rounded-xl border border-[#00E5FF] bg-[#00E5FF]/15 px-4 py-2 text-xs font-bold text-cyan-900 dark:text-[#00E5FF]">
-              Location Picker Active — Click any marker or sidebar card to attach it to your report
-            </div>
-          )}
         </div>
+      </header>
+
+      {pickerMode && <div className="map-picker-banner"><MapPin size={16}/> Choose a campus location on the map or from the directory to attach it to your issue report.</div>}
+
+      <div className="map-summary-strip">
+        <div><MapPin size={16}/><strong>{locations.length}</strong><span>mapped places</span></div>
+        <div><AlertCircle size={16}/><strong>{openTickets.length}</strong><span>open reports</span></div>
+        <div><Star size={16}/><strong>{favouriteLocationIds.length}</strong><span>saved places</span></div>
+        <span className="map-campus-address">Vishnupuri · Talegaon Dabhade · Pune</span>
       </div>
 
-      <div className="mt-6 grid gap-6 lg:grid-cols-[340px_1fr]">
-        {/* Left Navigation & Filter Sidebar */}
-        <aside className="space-y-4">
-          {/* Search & Filters */}
-          <div className="glass-card space-y-3 p-4">
-            <div className="relative">
-              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-              <input
-                type="search"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder="Search NMIET, NCER, library..."
-                className="input-cyber pl-9 text-xs"
-              />
-            </div>
-
-            <div className="flex flex-wrap gap-1.5">
-              {(['All', 'NMIET', 'NCER', 'Shared'] as const).map((inst) => (
-                <button
-                  key={inst}
-                  type="button"
-                  onClick={() => setInstFilter(inst)}
-                  className={`rounded-lg px-2.5 py-1 text-[11px] font-semibold transition-all ${
-                    instFilter === inst
-                      ? 'bg-gradient-to-r from-[#00E5FF] to-[#8B5CF6] text-[#070B18]'
-                      : 'border border-slate-300 text-slate-600 dark:border-slate-700 dark:text-slate-300'
-                  }`}
-                >
-                  {inst}
-                </button>
-              ))}
-            </div>
-
-            <div>
-              <label htmlFor="facility-filter" className="sr-only">
-                Filter by facility type
-              </label>
-              <select
-                id="facility-filter"
-                value={facilityFilter}
-                onChange={(e) => setFacilityFilter(e.target.value as FacilityType | 'All')}
-                className="input-cyber text-xs"
-              >
-                <option value="All">All Facility Types</option>
-                {FACILITY_TYPES.map((ft) => (
-                  <option key={ft} value={ft}>
-                    {ft}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div className="flex items-center justify-between gap-2 pt-1 text-xs">
-              <label className="flex cursor-pointer items-center gap-2 text-slate-700 dark:text-slate-300">
-                <input
-                  type="checkbox"
-                  checked={showIssues}
-                  onChange={(e) => setShowIssues(e.target.checked)}
-                  className="accent-[#00E5FF]"
-                />
-                <Layers className="h-3.5 w-3.5 text-red-400" />
-                Issue Pins
-              </label>
-              <label className="flex cursor-pointer items-center gap-2 text-slate-700 dark:text-slate-300">
-                <input
-                  type="checkbox"
-                  checked={showHeatmap}
-                  onChange={(e) => setShowHeatmap(e.target.checked)}
-                  className="accent-[#8B5CF6]"
-                />
-                Issue Heatmap
-              </label>
-            </div>
-          </div>
-
-          {/* Campus Route Navigator */}
-          <div className="glass-card space-y-3 p-4">
-            <h2 className="flex items-center gap-2 font-display text-sm font-bold text-slate-900 dark:text-white">
-              <Navigation className="h-4 w-4 text-[#00E5FF]" />
-              Campus Navigator
-            </h2>
-            <div className="space-y-2">
-              <select
-                aria-label="Navigate from"
-                value={navFromId}
-                onChange={(e) => setNavFromId(e.target.value)}
-                className="input-cyber text-xs"
-              >
-                {locations.map((l) => (
-                  <option key={l.id} value={l.id}>
-                    From: {l.name}
-                  </option>
-                ))}
-              </select>
-              <select
-                aria-label="Navigate to"
-                value={navToId}
-                onChange={(e) => setNavToId(e.target.value)}
-                className="input-cyber text-xs"
-              >
-                {locations.map((l) => (
-                  <option key={l.id} value={l.id}>
-                    To: {l.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-            {routeDistance && (
-              <div className="flex items-center justify-between rounded-xl border border-[#00E5FF]/30 bg-[#00E5FF]/10 px-3 py-2 text-xs">
-                <span className="font-semibold text-cyan-900 dark:text-[#00E5FF]">
-                  ~{routeDistance.meters} m direct
-                </span>
-                <span className="font-mono text-slate-600 dark:text-slate-300">
-                  ~{routeDistance.walkMins} min walk
-                </span>
+      <div className="campus-map-layout">
+        <section className="map-stage-column">
+          <div className="map-stage-card">
+            <div className="map-stage-toolbar">
+              <div className="map-stage-title"><span className="map-stage-live"/><div><strong>Campus explorer</strong><small>{baseLayer === 'satellite' ? 'Satellite imagery' : 'Street map'} · {filteredLocations.length} visible places</small></div></div>
+              <div className="map-layer-toggle" role="group" aria-label="Map layer">
+                <button type="button" onClick={() => setBaseLayer('satellite')} className={baseLayer === 'satellite' ? 'active' : ''}>Satellite</button>
+                <button type="button" onClick={() => setBaseLayer('street')} className={baseLayer === 'street' ? 'active' : ''}>Street</button>
               </div>
-            )}
-          </div>
-
-          {/* Location Directory List */}
-          <div className="glass-card max-h-[340px] space-y-2 overflow-y-auto p-3">
-            {filteredLocations.map((loc) => {
-              const issueCount = openTickets.filter((t) => t.locationId === loc.id).length;
-              return (
-                <div
-                  key={loc.id}
-                  className="rounded-xl border border-slate-200/70 bg-white/50 p-3 transition-all hover:border-[#00E5FF]/50 dark:border-slate-800 dark:bg-[#070B18]/60"
-                >
-                  <div className="flex items-start justify-between gap-2">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setMapCenter([loc.lat, loc.lng]);
-                        setMapZoom(18);
-                      }}
-                      className="text-left"
-                    >
-                      <p className="text-xs font-bold text-slate-900 hover:text-[#00E5FF] dark:text-white">
-                        {loc.name}
-                      </p>
-                      <div className="mt-1 flex flex-wrap items-center gap-1.5">
-                        <InstitutionBadge institution={loc.institution} />
-                        <span
-                          className="inline-block h-2 w-2 rounded-full"
-                          style={{ backgroundColor: FACILITY_COLORS[loc.facilityType] }}
-                        />
-                        <span className="text-[10px] text-slate-500 dark:text-slate-400">{loc.facilityType}</span>
-                      </div>
-                    </button>
-                    {issueCount > 0 && (
-                      <span className="rounded-full bg-red-500/20 px-2 py-0.5 font-mono text-[10px] font-bold text-red-400">
-                        {issueCount} open
-                      </span>
-                    )}
-                  </div>
-                  <div className="mt-2 flex items-center justify-between gap-2">
-                    <span className="flex items-center gap-1 text-[10px] text-slate-400">
-                      {loc.verified ? (
-                        <>
-                          <ShieldCheck className="h-3 w-3 text-emerald-400" /> Verified
-                        </>
-                      ) : (
-                        <>
-                          <Compass className="h-3 w-3 text-amber-400" /> Admin-configurable
-                        </>
-                      )}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => onSelectForReport(loc)}
-                      className="text-[11px] font-semibold text-cyan-600 hover:underline dark:text-[#00E5FF]"
-                    >
-                      Report Issue Here
-                    </button>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </aside>
-
-        {/* Main 2D Leaflet / 3D MapLibre Canvas */}
-        <div className="glass-card relative overflow-hidden p-2">
-          {mapMode === '3d' ? (
-            <CampusMap3D
-              locations={filteredLocations}
-              openTickets={openTickets}
-              showIssues={showIssues}
-              theme={theme}
-              focusCenter={mapCenter}
-              focusZoom={mapZoom}
-              navFrom={navFrom}
-              navTo={navTo}
-              onSelectForReport={onSelectForReport}
-              onSwitchTo2D={() => setMapMode('2d')}
-            />
-          ) : (
-            <div className="relative h-[580px] w-full overflow-hidden rounded-xl">
-            <MapContainer center={CAMPUS_CENTER} zoom={17} className="h-full w-full" scrollWheelZoom>
-              <TileLayer
-                attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
-                url={
-                  theme === 'dark'
-                    ? 'https://tile.openstreetmap.org/{z}/{x}/{y}.png'
-                    : 'https://tile.openstreetmap.org/{z}/{x}/{y}.png'
-                }
-              />
-              <MapFlyTo center={mapCenter} zoom={mapZoom} />
-
-              {/* Navigation Polyline */}
-              {navFrom && navTo && navFrom.id !== navTo.id && (
-                <Polyline
-                  positions={[
-                    [navFrom.lat, navFrom.lng],
-                    [navTo.lat, navTo.lng],
-                  ]}
-                  pathOptions={{ color: '#00E5FF', weight: 4, dashArray: '8 6', opacity: 0.9 }}
+            </div>
+            {mapMode === '3d' ? (
+              <div className="map-canvas map-canvas-3d">
+                <CampusMap3D
+                  locations={filteredLocations}
+                  openTickets={openTickets}
+                  showIssues={showIssues}
+                  theme={theme}
+                  focusCenter={mapCenter}
+                  focusZoom={mapZoom}
+                  navFrom={navFrom}
+                  navTo={navTo}
+                  onSelectForReport={onSelectForReport}
+                  onSelectLocation={(location) => { setSelectedLocationId(location.id); setNavToId(location.id); }}
+                  selectedLocationId={selectedLocation?.id}
+                  currentPosition={currentPosition}
+                  onSwitchTo2D={() => setMapMode('2d')}
                 />
-              )}
-
-              {/* Smart Issue Heatmap Circles */}
-              {showHeatmap &&
-                openTickets
-                  .filter((t) => t.coordinates)
-                  .map((t) => (
-                    <CircleMarker
-                      key={`heat-${t.id}`}
-                      center={[t.coordinates!.lat, t.coordinates!.lng]}
-                      radius={t.priorityLevel === 'Critical' ? 28 : 18}
-                      pathOptions={{
-                        color: t.priorityLevel === 'Critical' ? '#ef4444' : '#f59e0b',
-                        fillColor: t.priorityLevel === 'Critical' ? '#ef4444' : '#f59e0b',
-                        fillOpacity: 0.22,
-                        weight: 1,
-                      }}
+              </div>
+            ) : (
+              <div className="map-canvas">
+                <MapContainer center={CAMPUS_CENTER} zoom={17} className="h-full w-full" scrollWheelZoom zoomControl={false}>
+                  {baseLayer === 'satellite' ? (
+                    <TileLayer
+                      attribution='Tiles &copy; Esri — Source: Esri, Maxar, Earthstar Geographics, and the GIS User Community'
+                      url="https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"
+                      maxZoom={19}
                     />
+                  ) : (
+                    <TileLayer
+                      attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+                      url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
+                      maxZoom={19}
+                    />
+                  )}
+                  <MapFlyTo center={mapCenter} zoom={mapZoom}/>
+                  <ZoomControl position="bottomright"/>
+                  <ScaleControl position="bottomleft" imperial={false}/>
+                  {currentPosition && <CircleMarker center={currentPosition} radius={9} pathOptions={{ color: "#ffffff", weight: 3, fillColor: "#315f9e", fillOpacity: 1 }}><Popup>My current location</Popup></CircleMarker>}
+
+                  {navFrom && navTo && navFrom.id !== navTo.id && (
+                    <>
+                      <Polyline positions={[[navFrom.lat, navFrom.lng], [navTo.lat, navTo.lng]]} pathOptions={{ color: '#2775c7', weight: 4, dashArray: '8 8', opacity: .95 }}/>
+                      <CircleMarker center={[navFrom.lat, navFrom.lng]} radius={7} pathOptions={{ color: '#ffffff', weight: 3, fillColor: '#2775c7', fillOpacity: 1 }}><Popup>Route start · {navFrom.name}</Popup></CircleMarker>
+                      <CircleMarker center={[navTo.lat, navTo.lng]} radius={7} pathOptions={{ color: '#ffffff', weight: 3, fillColor: '#26836b', fillOpacity: 1 }}><Popup>Destination · {navTo.name}</Popup></CircleMarker>
+                    </>
+                  )}
+
+                  {showHeatmap && openTickets.filter((ticket) => ticket.coordinates).map((ticket) => (
+                    <CircleMarker key={`heat-${ticket.id}`} center={[ticket.coordinates!.lat, ticket.coordinates!.lng]} radius={ticket.priorityLevel === 'Critical' ? 27 : 17} pathOptions={{ color: ticket.priorityLevel === 'Critical' ? '#c64d4d' : '#d69b42', fillColor: ticket.priorityLevel === 'Critical' ? '#c64d4d' : '#d69b42', fillOpacity: .22, weight: 1 }}/>
                   ))}
 
-              {/* Campus Facility Markers */}
-              {filteredLocations.map((loc) => {
-                const locTickets = openTickets.filter((t) => t.locationId === loc.id);
-                const icon = createFacilityIcon(
-                  FACILITY_COLORS[loc.facilityType],
-                  loc.facilityType === 'Campus Hub',
-                  showIssues ? locTickets.length : 0,
-                );
-                return (
-                  <Marker key={loc.id} position={[loc.lat, loc.lng]} icon={icon}>
-                    <Popup>
-                      <div className="min-w-[220px] space-y-2 p-1">
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="font-mono text-[10px] font-bold uppercase text-[#00E5FF]">
-                            {loc.buildingCode} • {loc.institution}
-                          </span>
-                          {loc.verified ? (
-                            <span className="inline-flex items-center gap-1 text-[10px] text-emerald-400">
-                              <CheckCircle2 className="h-3 w-3" /> Verified
-                            </span>
-                          ) : (
-                            <span className="text-[10px] text-amber-400">Configurable</span>
-                          )}
-                        </div>
-                        <h3 className="text-sm font-bold">{loc.name}</h3>
-                        <p className="text-[11px] opacity-80">{loc.floorInfo}</p>
-                        <p className="text-[11px] opacity-75">{loc.description}</p>
-
-                        {showIssues && locTickets.length > 0 && (
-                          <div className="space-y-1 border-t border-slate-600/40 pt-2">
-                            <p className="flex items-center gap-1 text-[11px] font-bold text-red-400">
-                              <AlertTriangle className="h-3 w-3" /> {locTickets.length} Open Issue(s)
-                            </p>
-                            {locTickets.slice(0, 2).map((t) => (
-                              <div key={t.id} className="flex items-center justify-between gap-2 text-[10px]">
-                                <button
-                                  type="button"
-                                  onClick={() => onTrackTicket(t.id)}
-                                  className="font-mono text-[#00E5FF] underline"
-                                >
-                                  {t.id}
-                                </button>
-                                <PriorityBadge level={t.priorityLevel} score={t.priority} />
-                              </div>
-                            ))}
+                  {filteredLocations.map((location) => {
+                    const issueCount = openTickets.filter((ticket) => ticket.locationId === location.id).length;
+                    const isSelected = selectedLocation?.id === location.id;
+                    return (
+                      <Marker
+                        key={location.id}
+                        position={[location.lat, location.lng]}
+                        icon={createFacilityIcon(FACILITY_COLORS[location.facilityType], isSelected, showIssues ? issueCount : 0)}
+                        eventHandlers={{ click: () => setDestination(location) }}
+                      >
+                        <Popup>
+                          <div className="min-w-[210px] space-y-2 p-1">
+                            <div className="flex items-center justify-between gap-2"><span className="font-mono text-[10px] font-bold uppercase tracking-wide text-slate-500">{location.buildingCode} · {location.institution}</span>{location.verified ? <CheckCircle2 size={13} className="text-emerald-600"/> : <Compass size={13} className="text-amber-600"/>}</div>
+                            <strong className="block text-sm">{location.name}</strong>
+                            <p className="text-xs leading-relaxed text-slate-600">{location.description}</p>
+                            <button type="button" onClick={() => focusLocation(location)} className="flex w-full items-center justify-center gap-1.5 rounded-md bg-slate-900 px-3 py-2 text-xs font-semibold text-white"><Target size={13}/> View place details</button>
                           </div>
-                        )}
-
-                        <button
-                          type="button"
-                          onClick={() => onSelectForReport(loc)}
-                          className="mt-2 flex w-full items-center justify-center gap-1.5 rounded-lg bg-gradient-to-r from-[#00E5FF] to-[#8B5CF6] px-3 py-1.5 text-xs font-bold text-[#070B18]"
-                        >
-                          <MapPin className="h-3.5 w-3.5" />
-                          Report Issue at this Location
-                        </button>
-                      </div>
-                    </Popup>
-                  </Marker>
-                );
-              })}
-            </MapContainer>
-
-            {/* Floating Recenter Button */}
-            <button
-              type="button"
-              onClick={() => {
-                setMapCenter(CAMPUS_CENTER);
-                setMapZoom(17);
-              }}
-              className="absolute bottom-4 right-4 z-[400] flex items-center gap-1.5 rounded-xl border border-[#00E5FF]/40 bg-[#070B18]/90 px-3 py-2 text-xs font-semibold text-[#00E5FF] shadow-lg backdrop-blur hover:bg-[#101B35]"
-            >
-              <Target className="h-4 w-4" />
-              Center Campus
-            </button>
+                        </Popup>
+                        <Tooltip direction="top" offset={[0, -16]} opacity={0.96}>{location.name}</Tooltip>
+                      </Marker>
+                    );
+                  })}
+                </MapContainer>
+                <div className="map-canvas-top-left"><span><span className="map-canvas-dot"/> LIVE MAP VIEW</span><small>Drag to explore · Scroll to zoom</small></div>
+                <button type="button" className="map-recenter-button" onClick={() => { setMapCenter(CAMPUS_CENTER); setMapZoom(17); }}><LocateFixed size={15}/> Recenter campus</button>
+                <div className="map-accuracy-note"><ShieldCheck size={13}/> Some building pins are approximate map anchors</div>
+              </div>
+            )}
+            <div className="map-stage-footer">
+              <div className="map-legend-items">
+                <span><i style={{backgroundColor: FACILITY_COLORS.Academic}}/> Academic</span>
+                <span><i style={{backgroundColor: FACILITY_COLORS.Library}}/> Library</span>
+                <span><i style={{backgroundColor: FACILITY_COLORS.Hostel}}/> Hostel</span>
+                <span><i style={{backgroundColor: FACILITY_COLORS.Sports}}/> Sports</span>
+                <span><i style={{backgroundColor: FACILITY_COLORS.Entrance}}/> Entrance</span>
+              </div>
+              <span className="map-data-note">Map data © Esri / OpenStreetMap</span>
+            </div>
           </div>
+
+          <div className="map-tools-row">
+            <label className="map-toggle-control"><input type="checkbox" checked={showIssues} onChange={(event) => setShowIssues(event.target.checked)}/><span className="map-toggle-ui"/><span>Show issue counts</span></label>
+            <label className="map-toggle-control"><input type="checkbox" checked={showHeatmap} onChange={(event) => setShowHeatmap(event.target.checked)}/><span className="map-toggle-ui"/><span>Issue heatmap</span></label>
+            <span className="map-tools-spacer"/>
+            {pickerMode && <span className="map-tools-context">Select a pin to use it in your report</span>}
+          </div>
+        </section>
+
+        <aside className="map-explorer-sidebar">
+          <section className="map-side-panel map-directions-panel">
+            <div className="map-panel-heading"><div><span className="map-panel-icon"><Navigation size={16}/></span><div><strong>Plan a route</strong><small>Choose a start and destination</small></div></div><span className="map-panel-step">01</span></div>
+            <div className="map-route-fields">
+              <label><span>FROM</span><select value={navFromId} onChange={(event) => { const next = event.target.value === '__my-location__' ? currentDeviceLocation : locations.find((location) => location.id === event.target.value); setNavFromId(event.target.value); fitRouteInView(next, navTo); }}>{currentPosition && <option value="__my-location__">My current location</option>}{navigationGroups.map((group) => <optgroup key={group.label} label={group.label}>{group.locations.map((location) => <option value={location.id} key={location.id}>{location.name}</option>)}</optgroup>)}</select></label>
+              <button type="button" className="map-swap-button" onClick={() => { setNavFromId(navToId); setNavToId(navFromId); if (navFrom) setSelectedLocationId(navFrom.id); fitRouteInView(navTo, navFrom); }} aria-label="Swap start and destination" title="Swap start and destination"><ArrowLeftRight size={15}/></button>
+              <label><span>TO</span><select value={navToId} onChange={(event) => { const next = event.target.value === '__my-location__' ? currentDeviceLocation : locations.find((location) => location.id === event.target.value); setNavToId(event.target.value); setSelectedLocationId(event.target.value); fitRouteInView(navFrom, next); }}>{currentPosition && <option value="__my-location__">My current location</option>}{navigationGroups.map((group) => <optgroup key={group.label} label={group.label}>{group.locations.map((location) => <option value={location.id} key={location.id}>{location.name}</option>)}</optgroup>)}</select></label>
+            </div>
+            <button type="button" className="map-use-location-button" onClick={useCurrentLocation} disabled={locating}><LocateFixed size={13}/>{locating ? "Finding your location…" : "Use my current location"}</button>
+            <div className="map-quick-destinations">
+              <span>QUICK DESTINATIONS</span>
+              <div>{quickDestinations.map((location) => <button type="button" key={location.id} className={navToId === location.id ? 'active' : ''} onClick={() => setDestination(location)}>{location.id === 'nmiet-wing-a' ? 'Wing A' : location.id === 'ncer-wing-b' ? 'Wing B / NCER' : location.id === 'nmiet-wing-c-library' ? 'Library' : location.id === 'nmiet-ground' ? 'Ground' : location.id === 'campus-canteen' ? 'Canteen' : location.name}</button>)}</div>
+            </div>
+            {locationError && <p className="map-location-error">{locationError}</p>}
+            {routeDistance !== null && navFrom && navTo ? (
+              <div className="map-route-result"><div><span>DIRECT DISTANCE</span><strong>{routeDistance >= 1000 ? `${(routeDistance / 1000).toFixed(2)} km` : `${routeDistance} m`}</strong><small>Approx. straight-line distance</small></div><a href={googleWalkingUrl} target="_blank" rel="noreferrer" className="map-route-open">Walking route <ExternalLink size={13}/></a></div>
+            ) : <p className="map-route-hint">Choose two different places to compare their distance.</p>}
+            <p className="map-route-disclaimer">The line on this map is a direct-distance preview. Google Maps calculates the actual walkable route.</p>
+          </section>
+
+          {selectedLocation && (
+            <section className="map-side-panel map-place-panel">
+              <div className="map-panel-heading"><div><span className="map-panel-icon map-place-icon"><MapPin size={16}/></span><div><strong>Selected place</strong><small>Location details</small></div></div><button type="button" className="map-favourite-button" onClick={() => onToggleFavourite(selectedLocation.id)} aria-label={favouriteLocationIds.includes(selectedLocation.id) ? 'Remove from saved places' : 'Save place'} title={favouriteLocationIds.includes(selectedLocation.id) ? 'Remove saved place' : 'Save place'}>{favouriteLocationIds.includes(selectedLocation.id) ? <BookmarkCheck size={17}/> : <Bookmark size={17}/>}</button></div>
+              <h2>{selectedLocation.name}</h2>
+              <div className="map-place-tags"><InstitutionBadge institution={selectedLocation.institution}/><span className="map-place-type" style={{'--place-color': FACILITY_COLORS[selectedLocation.facilityType]} as CSSProperties}>{selectedLocation.facilityType}</span></div>
+              <p className="map-place-description">{selectedLocation.description}</p>
+              <div className="map-place-meta"><span>{selectedLocation.buildingCode}</span><span>{selectedLocation.floorInfo}</span></div>
+              <div className={`map-verification ${selectedLocation.verified ? 'verified' : 'approximate'}`}>{selectedLocation.verified ? <CheckCircle2 size={13}/> : <Compass size={13}/>} {selectedLocation.verified ? 'Verified location' : 'Approximate map anchor · confirm on site'}</div>
+              {showIssues && selectedIssues.length > 0 && <div className="map-place-issues"><AlertCircle size={14}/><span>{selectedIssues.length} open issue{selectedIssues.length === 1 ? '' : 's'} at this place</span>{selectedIssues.slice(0, 2).map((ticket) => <button type="button" key={ticket.id} onClick={() => onTrackTicket(ticket.id)}>{ticket.id} <PriorityBadge level={ticket.priorityLevel} score={ticket.priority}/></button>)}</div>}
+              <div className="map-place-actions map-place-actions-three"><button type="button" className="map-place-primary" onClick={() => setDestination(selectedLocation)}><Navigation size={14}/> Destination</button><button type="button" className="map-place-secondary" onClick={() => { setNavFromId(selectedLocation.id); fitRouteInView(selectedLocation, navTo); }}><Target size={14}/> Start here</button><button type="button" className="map-place-secondary" onClick={() => onSelectForReport(selectedLocation)}><AlertCircle size={14}/> Report issue</button></div>
+            </section>
           )}
 
-          {/* Legend */}
-          <div className="mt-2 flex flex-wrap items-center gap-3 px-2 py-1 text-[11px] text-slate-600 dark:text-slate-400">
-            <span className="font-semibold text-slate-800 dark:text-slate-200">Legend:</span>
-            {FACILITY_TYPES.map((ft) => (
-              <span key={ft} className="flex items-center gap-1.5">
-                <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: FACILITY_COLORS[ft] }} />
-                {ft}
-              </span>
-            ))}
-          </div>
-        </div>
+          <section className="map-side-panel map-directory-panel">
+            <div className="map-panel-heading map-directory-heading"><div><span className="map-panel-icon map-directory-icon"><Search size={16}/></span><div><strong>Explore places</strong><small>{filteredLocations.length} of {locations.length} locations</small></div></div><SlidersHorizontal size={16}/></div>
+            <div className="map-search-input"><Search size={15}/><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search a building or facility..." aria-label="Search campus locations"/>{search && <button type="button" onClick={() => setSearch('')} aria-label="Clear search"><X size={14}/></button>}</div>
+            <div className="map-filter-row">{(['All', 'NMIET', 'NCER', 'Shared'] as const).map((filter) => <button type="button" key={filter} className={instFilter === filter ? 'active' : ''} onClick={() => setInstFilter(filter)}>{filter}</button>)}</div>
+            <div className="map-category-row">{quickCategories.map((category) => <button type="button" key={category.value} className={facilityFilter === category.value ? 'active' : ''} onClick={() => setFacilityFilter(category.value)}>{category.label}</button>)}</div>
+            <div className="map-directory-tabs"><button type="button" className={directoryScope === 'all' ? 'active' : ''} onClick={() => setDirectoryScope('all')}>All places</button><button type="button" className={directoryScope === 'saved' ? 'active' : ''} onClick={() => setDirectoryScope('saved')}><Star size={12}/> Saved ({favouriteLocationIds.length})</button></div>
+            <div className="map-directory-list">
+              {filteredLocations.map((location) => {
+                const active = selectedLocation?.id === location.id;
+                const issueCount = openTickets.filter((ticket) => ticket.locationId === location.id).length;
+                return <article key={location.id} className={`map-directory-item ${active ? 'active' : ''}`}>
+                  <button type="button" className="map-directory-select" onClick={() => focusLocation(location)}><span className="map-directory-marker" style={{backgroundColor: FACILITY_COLORS[location.facilityType]}}/><span className="map-directory-copy"><strong>{location.name}</strong><small>{location.facilityType} · {location.institution}</small></span>{issueCount > 0 && <em>{issueCount}</em>}</button>
+                  <button type="button" className="map-directory-save" onClick={() => onToggleFavourite(location.id)} aria-label={favouriteLocationIds.includes(location.id) ? `Unsave ${location.name}` : `Save ${location.name}`}>{favouriteLocationIds.includes(location.id) ? <BookmarkCheck size={14}/> : <Star size={14}/>}</button>
+                </article>;
+              })}
+              {filteredLocations.length === 0 && <div className="map-directory-empty"><Search size={20}/><strong>No places found</strong><span>Try a different search or filter.</span><button type="button" onClick={() => { setSearch(''); setInstFilter('All'); setFacilityFilter('All'); setDirectoryScope('all'); }}>Clear filters</button></div>}
+            </div>
+          </section>
+
+          <div className="map-side-footnote"><Check size={13}/> Open to everyone · No account required</div>
+        </aside>
       </div>
     </div>
   );

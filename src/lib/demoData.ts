@@ -17,13 +17,15 @@ interface DemoSeed extends IssueReportInput {
   resolutionNotes?: string;
 }
 
-const loc = (id: string) => DEFAULT_CAMPUS_LOCATIONS.find((l) => l.id === id);
+// Demo seed locations are kept in sync with the current campus directory.
+const loc = (id: string) =>
+  DEFAULT_CAMPUS_LOCATIONS.find((l) => l.id === id) ?? DEFAULT_CAMPUS_LOCATIONS[0];
 
 const DEMO_SEEDS: DemoSeed[] = [
   {
     institution: 'NMIET',
     category: 'Electrical',
-    locationId: 'nmiet-labs',
+    locationId: 'nmiet-wing-a',
     building: 'NMIET Computer & Electronics Labs',
     roomNumber: 'IoT Lab 202',
     description:
@@ -35,13 +37,13 @@ const DEMO_SEEDS: DemoSeed[] = [
     reporterName: 'Rohan Deshmukh',
     status: 'In Progress',
     hoursAgo: 4,
-    coordinates: { lat: loc('nmiet-labs')!.lat, lng: loc('nmiet-labs')!.lng },
+    coordinates: { lat: loc('nmiet-wing-a')!.lat, lng: loc('nmiet-wing-a')!.lng },
     resolutionNotes: 'Electrical team isolated circuit B and inspecting MCB panel.',
   },
   {
     institution: 'NCER',
     category: 'Wi-Fi',
-    locationId: 'ncer-academic',
+    locationId: 'ncer-wing-b',
     building: 'NCER Academic & Research Block',
     roomNumber: 'Seminar Hall 1',
     description:
@@ -53,12 +55,12 @@ const DEMO_SEEDS: DemoSeed[] = [
     reporterName: 'Sneha Joshi',
     status: 'Received',
     hoursAgo: 9,
-    coordinates: { lat: loc('ncer-academic')!.lat, lng: loc('ncer-academic')!.lng },
+    coordinates: { lat: loc('ncer-wing-b')!.lat, lng: loc('ncer-wing-b')!.lng },
   },
   {
     institution: 'NMIET',
     category: 'Plumbing',
-    locationId: 'nmiet-academic',
+    locationId: 'nmiet-wing-a',
     building: 'NMIET Academic Wing A',
     roomNumber: '2nd Floor Corridor & Washroom',
     description:
@@ -70,13 +72,13 @@ const DEMO_SEEDS: DemoSeed[] = [
     reporterName: 'Priya Patil',
     status: 'In Progress',
     hoursAgo: 14,
-    coordinates: { lat: loc('nmiet-academic')!.lat, lng: loc('nmiet-academic')!.lng },
+    coordinates: { lat: loc('nmiet-wing-a')!.lat, lng: loc('nmiet-wing-a')!.lng },
     resolutionNotes: 'Shutoff valve closed; plumber replacing corroded PVC elbow.',
   },
   {
     institution: 'NCER',
     category: 'Laboratory',
-    locationId: 'ncer-labs',
+    locationId: 'ncer-workshop',
     building: 'NCER Innovation & Mechanical Labs',
     roomNumber: 'CAD/CAM Lab 1',
     description:
@@ -88,12 +90,12 @@ const DEMO_SEEDS: DemoSeed[] = [
     reporterName: 'Omkar Shinde',
     status: 'Received',
     hoursAgo: 19,
-    coordinates: { lat: loc('ncer-labs')!.lat, lng: loc('ncer-labs')!.lng },
+    coordinates: { lat: loc('ncer-workshop')!.lat, lng: loc('ncer-workshop')!.lng },
   },
   {
     institution: 'NMIET',
     category: 'Classroom',
-    locationId: 'shared-library',
+    locationId: 'nmiet-wing-c-library',
     building: 'Central Knowledge Library',
     roomNumber: 'Reading Hall A',
     description:
@@ -105,12 +107,12 @@ const DEMO_SEEDS: DemoSeed[] = [
     reporterName: 'Tanvi Kulkarni',
     status: 'Received',
     hoursAgo: 26,
-    coordinates: { lat: loc('shared-library')!.lat, lng: loc('shared-library')!.lng },
+    coordinates: { lat: loc('nmiet-wing-c-library')!.lat, lng: loc('nmiet-wing-c-library')!.lng },
   },
   {
     institution: 'NCER',
     category: 'Canteen',
-    locationId: 'shared-canteen',
+    locationId: 'campus-canteen',
     building: 'Campus Food Court & Canteen',
     roomNumber: 'Handwash & Water Cooler Bay',
     description:
@@ -123,13 +125,13 @@ const DEMO_SEEDS: DemoSeed[] = [
     status: 'Resolved',
     hoursAgo: 48,
     resolvedHoursAgo: 40,
-    coordinates: { lat: loc('shared-canteen')!.lat, lng: loc('shared-canteen')!.lng },
+    coordinates: { lat: loc('campus-canteen')!.lat, lng: loc('campus-canteen')!.lng },
     resolutionNotes: 'Replaced brass tap assembly and cleared drain trap.',
   },
   {
     institution: 'NMIET',
     category: 'Hostel',
-    locationId: 'shared-hostel',
+    locationId: 'boys-hostel',
     building: 'Nutan Campus Hostel Block',
     roomNumber: 'Wing B - Room 312',
     description:
@@ -142,13 +144,13 @@ const DEMO_SEEDS: DemoSeed[] = [
     status: 'Resolved',
     hoursAgo: 72,
     resolvedHoursAgo: 62,
-    coordinates: { lat: loc('shared-hostel')!.lat, lng: loc('shared-hostel')!.lng },
+    coordinates: { lat: loc('boys-hostel')!.lat, lng: loc('boys-hostel')!.lng },
     resolutionNotes: 'Reset thermostat relay on rooftop solar manifold.',
   },
   {
     institution: 'NCER',
     category: 'Parking',
-    locationId: 'shared-parking',
+    locationId: 'main-campus-gate',
     building: 'Student & Faculty Parking Zone',
     roomNumber: 'Two-Wheeler Bay East',
     description:
@@ -160,12 +162,12 @@ const DEMO_SEEDS: DemoSeed[] = [
     reporterName: 'Aditi Gokhale',
     status: 'Received',
     hoursAgo: 6,
-    coordinates: { lat: loc('shared-parking')!.lat, lng: loc('shared-parking')!.lng },
+    coordinates: { lat: loc('main-campus-gate')!.lat, lng: loc('main-campus-gate')!.lng },
   },
   {
     institution: 'NMIET',
     category: 'Electrical',
-    locationId: 'nmiet-labs',
+    locationId: 'nmiet-wing-a',
     building: 'NMIET Computer & Electronics Labs',
     roomNumber: 'IoT Lab 202',
     description:
@@ -177,7 +179,7 @@ const DEMO_SEEDS: DemoSeed[] = [
     reporterName: 'Neha Bhosale',
     status: 'Received',
     hoursAgo: 1,
-    coordinates: { lat: loc('nmiet-labs')!.lat, lng: loc('nmiet-labs')!.lng },
+    coordinates: { lat: loc('nmiet-wing-a')!.lat, lng: loc('nmiet-wing-a')!.lng },
   },
 ];
 

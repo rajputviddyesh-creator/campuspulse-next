@@ -192,7 +192,7 @@ export function StudentDashboard({
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <span className="font-mono text-xs font-semibold uppercase tracking-widest text-[#00E5FF]">
-            Student Command Portal
+            CAMPUS SERVICES
           </span>
           <h1 className="mt-1 font-display text-3xl font-bold text-slate-900 dark:text-white">
             Report &amp; Manage Campus Issues

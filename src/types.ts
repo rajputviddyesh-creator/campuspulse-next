@@ -68,6 +68,8 @@ export const FACILITY_TYPES = [
   'Parking',
   'Hostel',
   'Sports',
+  'Workshop',
+  'Nearby Landmark',
 ] as const;
 
 export type FacilityType = (typeof FACILITY_TYPES)[number];
@@ -176,4 +178,51 @@ export interface UserProfile {
   prnOrId: string;
 }
 
-export type AppView = 'home' | 'student' | 'map' | 'track' | 'admin';
+export interface CampusEvent {
+  id: string;
+  title: string;
+  description: string;
+  category: 'Workshop' | 'Competition' | 'Cultural' | 'Academic' | 'Sports';
+  institution: Institution | 'All';
+  venue: string;
+  startsAt: string;
+  endsAt?: string;
+  organizer: string;
+  isDemo?: boolean;
+}
+
+export interface LostFoundItem {
+  id: string;
+  kind: 'Lost' | 'Found';
+  itemName: string;
+  description: string;
+  category: string;
+  location: string;
+  incidentDate: string;
+  contact: string;
+  status: 'Open' | 'Matched' | 'Closed';
+  createdAt: string;
+  isDemo?: boolean;
+}
+
+export interface CampusSuggestion {
+  id: string;
+  category: 'Facilities' | 'Academics' | 'Food & mess' | 'Events' | 'Safety & accessibility' | 'Other';
+  message: string;
+  location: string;
+  createdAt: string;
+  status: 'Received' | 'Reviewed';
+}
+
+export type AppView =
+  | 'home'
+  | 'student'
+  | 'map'
+  | 'track'
+  | 'campus-life'
+  | 'notices'
+  | 'events'
+  | 'lost-found'
+  | 'facilities'
+  | 'suggestions'
+  | 'admin';

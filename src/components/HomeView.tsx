@@ -1,23 +1,31 @@
+import type { ReactNode } from 'react';
 import {
   Activity,
   ArrowRight,
+  ArrowUpRight,
+  Bell,
+  BookOpen,
   Building2,
-  CheckCircle2,
-  Clock,
-  Cpu,
-  Flame,
+  CalendarDays,
+  Clock3,
+  ClipboardList,
+  Compass,
   MapPin,
   Megaphone,
-  Radio,
+  Navigation,
+  Package,
+  Lightbulb,
+  Plus,
   Search,
-  Shield,
-  Sparkles,
-  Zap,
+  ShieldCheck,
+  Star,
+  TicketCheck,
+  Wrench,
 } from 'lucide-react';
-import type { AppView, CampusAnnouncement, Institution, Ticket, TicketStats } from '../types';
+import type { AppView, CampusAnnouncement, CampusEvent, CampusLocation, Institution, Ticket, TicketStats } from '../types';
 import { INSTITUTION_DETAILS } from '../types';
 import { formatRelativeTime } from '../lib/reportUtils';
-import { CampusPulseLogo, InstitutionBadge, PriorityBadge, StatusBadge } from './Shared';
+import { InstitutionBadge, StatusBadge } from './Shared';
 
 interface HomeViewProps {
   selectedCampus: Institution;
@@ -26,7 +34,24 @@ interface HomeViewProps {
   stats: TicketStats;
   tickets: Ticket[];
   announcements: CampusAnnouncement[];
+  locations: CampusLocation[];
+  events: CampusEvent[];
+  lostFoundCount: number;
+  noticeCount: number;
+  suggestionCount: number;
+  favouriteLocationIds: string[];
+  onOpenMapLocation: (location: CampusLocation) => void;
   onQuickTrack: (ticketId: string) => void;
+}
+
+const today = new Intl.DateTimeFormat('en-IN', {
+  weekday: 'long',
+  day: 'numeric',
+  month: 'long',
+}).format(new Date());
+
+function formatEventDate(value: string) {
+  return new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', weekday: 'short' }).format(new Date(value));
 }
 
 export function HomeView({
@@ -36,383 +61,172 @@ export function HomeView({
   stats,
   tickets,
   announcements,
+  locations,
+  events,
+  lostFoundCount,
+  noticeCount,
+  suggestionCount,
+  favouriteLocationIds,
+  onOpenMapLocation,
   onQuickTrack,
 }: HomeViewProps) {
-  const recentActivity = tickets.slice(0, 5);
+  const recentActivity = tickets.slice(0, 3);
+  const campusCards: Institution[] = ['NMIET', 'NCER'];
+  const featuredIds = ['nmiet-wing-a', 'ncer-wing-b', 'nmiet-wing-c-library', 'campus-canteen', 'nmiet-ground', 'boys-hostel'];
+  const featuredLocations = featuredIds.map((id) => locations.find((location) => location.id === id)).filter((location): location is CampusLocation => Boolean(location));
+  const favouriteLocations = favouriteLocationIds.map((id) => locations.find((location) => location.id === id)).filter((location): location is CampusLocation => Boolean(location));
+  const upcomingEvents = events.filter((event) => new Date(event.startsAt).getTime() >= Date.now()).sort((a, b) => a.startsAt.localeCompare(b.startsAt)).slice(0, 2);
 
   return (
-    <div className="space-y-12 pb-16">
-      {/* Futuristic Linear/Vercel-style Hero Section */}
-      <section className="relative overflow-hidden border-b border-slate-200/80 bg-gradient-to-b from-slate-100 via-white to-slate-50 dark:border-white/[0.07] dark:from-[#060913] dark:via-[#0B1120] dark:to-[#060913]">
-        <div aria-hidden="true" className="cyber-grid-bg pointer-events-none absolute inset-0 opacity-80" />
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute -left-28 top-0 h-96 w-96 rounded-full bg-indigo-500/15 blur-[130px]"
-        />
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute -right-24 bottom-0 h-96 w-96 rounded-full bg-cyan-500/15 blur-[130px]"
-        />
-        {/* Subtle floating particles */}
-        <svg aria-hidden="true" className="pointer-events-none absolute inset-0 h-full w-full opacity-40">
-          <circle cx="14%" cy="24%" r="1.5" fill="#22D3EE" className="animate-pulse" />
-          <circle cx="42%" cy="16%" r="1.5" fill="#6366F1" className="animate-pulse" />
-          <circle cx="78%" cy="28%" r="2" fill="#22D3EE" className="animate-pulse" />
-          <circle cx="64%" cy="72%" r="1.5" fill="#818CF8" className="animate-pulse" />
-          <circle cx="26%" cy="80%" r="1.5" fill="#38BDF8" className="animate-pulse" />
-        </svg>
+    <div className="dashboard-page home-redesign">
+      <section className="home-welcome-row">
+        <div>
+          <p className="eyebrow">SAMARTH VIDYA SANKUL <span className="eyebrow-dot" /></p>
+          <h1 className="page-title">Your campus, in one place.</h1>
+          <p className="page-description">Find rooms and facilities, discover what is happening, and keep campus issues moving.</p>
+        </div>
+        <div className="home-date-pill"><CalendarDays size={15} /><span>{today}</span><span className="home-date-divider"/><MapPin size={14}/><span>Talegaon Dabhade</span></div>
+      </section>
 
-        <div className="relative mx-auto grid max-w-7xl items-center gap-10 px-4 py-14 sm:px-6 lg:grid-cols-[1.15fr_0.85fr] lg:px-8 lg:py-20">
-          <div>
-            <div className="inline-flex items-center gap-2 rounded-full border border-[#00E5FF]/30 bg-[#00E5FF]/10 px-3.5 py-1.5 text-xs font-semibold text-cyan-800 dark:text-[#00E5FF]">
-              <Radio className="h-3.5 w-3.5 animate-pulse" aria-hidden="true" />
-              Vishnupuri, Talegaon Dabhade, Pune — 410507
-            </div>
-
-            <div className="mt-5">
-              <CampusPulseLogo size="lg" />
-            </div>
-
-            <h1 className="mt-6 font-display text-4xl font-bold leading-tight tracking-tight text-slate-900 dark:text-white sm:text-5xl lg:text-[3.25rem]">
-              The Future of{' '}
-              <span className="bg-gradient-to-r from-[#00E5FF] via-cyan-400 to-[#8B5CF6] bg-clip-text text-transparent">
-                Campus Management
-              </span>
-            </h1>
-
-            <p className="mt-4 max-w-2xl text-base leading-relaxed text-slate-600 dark:text-slate-300">
-              Unified smart infrastructure command for{' '}
-              <strong className="text-slate-900 dark:text-white">NMIET</strong> (Nutan Maharashtra Institute of
-              Engineering and Technology) &amp;{' '}
-              <strong className="text-slate-900 dark:text-white">NCER</strong> (Nutan College of Engineering and
-              Research). Report issues in seconds, visualize campus telemetry, and track resolutions live.
-            </p>
-
-            {/* Campus Selector Pills */}
-            <div className="mt-6 flex flex-wrap items-center gap-2.5">
-              <span className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                Active Campus:
-              </span>
-              {(['NMIET', 'NCER'] as const).map((inst) => {
-                const active = selectedCampus === inst;
-                return (
-                  <button
-                    key={inst}
-                    type="button"
-                    onClick={() => onSelectCampus(inst)}
-                    className={`rounded-xl border px-3.5 py-2 text-xs font-bold transition-all ${
-                      active
-                        ? inst === 'NMIET'
-                          ? 'border-[#00E5FF] bg-[#00E5FF]/15 text-cyan-900 shadow-[0_0_16px_rgba(0,229,255,0.25)] dark:text-[#00E5FF]'
-                          : 'border-[#8B5CF6] bg-[#8B5CF6]/20 text-violet-900 shadow-[0_0_16px_rgba(139,92,246,0.25)] dark:text-[#C4B5FD]'
-                        : 'border-slate-300 bg-white/60 text-slate-600 hover:border-slate-400 dark:border-slate-700 dark:bg-[#101B35]/60 dark:text-slate-300'
-                    }`}
-                  >
-                    {inst} — {inst === 'NMIET' ? 'Engineering & Tech' : 'Engineering & Research'}
-                  </button>
-                );
-              })}
-            </div>
-
-            {/* Primary CTAs */}
-            <div className="mt-8 flex flex-wrap gap-3">
-              <button type="button" onClick={() => onNavigate('student')} className="btn-cyber group">
-                <Zap className="h-4 w-4" aria-hidden="true" />
-                Report an Issue
-                <ArrowRight className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-0.5" aria-hidden="true" />
-              </button>
-              <button type="button" onClick={() => onNavigate('track')} className="btn-ghost-cyber">
-                <Search className="h-4 w-4" aria-hidden="true" />
-                Track Your Ticket
-              </button>
-              <button type="button" onClick={() => onNavigate('map')} className="btn-ghost-cyber">
-                <MapPin className="h-4 w-4 text-cyan-400" aria-hidden="true" />
-                Explore Campus
-              </button>
-            </div>
+      <section className="home-map-hero">
+        <div className="home-map-hero-copy">
+          <span className="home-hero-overline"><Compass size={14}/> THE CAMPUS GUIDE</span>
+          <h2>Get there.<br/><span>Know what's happening.</span></h2>
+          <p>Explore NMIET and NCER, find the right building, and get walking directions without needing an account.</p>
+          <div className="home-hero-actions">
+            <button type="button" onClick={() => onNavigate('map')} className="home-primary-action"><Navigation size={16}/> Open campus navigator <ArrowUpRight size={15}/></button>
+            <button type="button" onClick={() => onNavigate('notices')} className="home-secondary-action"><CalendarDays size={15}/> Campus updates</button>
           </div>
-
-          {/* Animated Smart Campus Graphic */}
-          <div className="relative">
-            <div className="glass-card relative overflow-hidden p-6">
-              <div className="flex items-center justify-between border-b border-slate-200/60 pb-3 dark:border-slate-700/60">
-                <span className="flex items-center gap-2 font-mono text-xs font-semibold text-[#00E5FF]">
-                  <span className="h-2 w-2 animate-ping rounded-full bg-[#00E5FF]" />
-                  CAMPUS TELEMETRY • LIVE
-                </span>
-                <span className="font-mono text-[11px] text-slate-400">TALEGAON HUB</span>
-              </div>
-
-              {/* Stylized animated campus node SVG */}
-              <div className="relative my-4 flex h-44 items-center justify-center rounded-xl border border-slate-200/60 bg-slate-900/95 p-4 dark:border-[#00E5FF]/20">
-                <svg viewBox="0 0 360 150" className="h-full w-full" aria-hidden="true">
-                  <defs>
-                    <linearGradient id="pulseLine" x1="0%" y1="0%" x2="100%" y2="0%">
-                      <stop offset="0%" stopColor="#00E5FF" />
-                      <stop offset="100%" stopColor="#8B5CF6" />
-                    </linearGradient>
-                  </defs>
-                  {/* Grid lines */}
-                  <path d="M20 75 H340 M180 15 V135" stroke="rgba(0,229,255,0.12)" strokeDasharray="4 4" />
-                  {/* Connecting network arcs */}
-                  <path d="M75 75 Q180 20 285 75" fill="none" stroke="url(#pulseLine)" strokeWidth="2" opacity="0.8" />
-                  <path d="M75 75 Q180 130 285 75" fill="none" stroke="url(#pulseLine)" strokeWidth="1.5" opacity="0.45" />
-                  {/* NMIET Node */}
-                  <circle cx="75" cy="75" r="22" fill="rgba(0,229,255,0.14)" stroke="#00E5FF" strokeWidth="1.5" />
-                  <circle cx="75" cy="75" r="6" fill="#00E5FF" />
-                  <text x="75" y="114" textAnchor="middle" fill="#00E5FF" fontSize="11" fontWeight="700">
-                    NMIET
-                  </text>
-                  {/* Shared Hub */}
-                  <circle cx="180" cy="46" r="14" fill="rgba(16,185,129,0.16)" stroke="#10B981" strokeWidth="1.5" />
-                  <circle cx="180" cy="46" r="4" fill="#10B981" />
-                  <text x="180" y="24" textAnchor="middle" fill="#94A3B8" fontSize="9">
-                    SHARED HUB
-                  </text>
-                  {/* NCER Node */}
-                  <circle cx="285" cy="75" r="22" fill="rgba(139,92,246,0.16)" stroke="#8B5CF6" strokeWidth="1.5" />
-                  <circle cx="285" cy="75" r="6" fill="#8B5CF6" />
-                  <text x="285" y="114" textAnchor="middle" fill="#C4B5FD" fontSize="11" fontWeight="700">
-                    NCER
-                  </text>
-                </svg>
-              </div>
-
-              {/* Live Stats Mini Grid */}
-              <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-                <StatPill label="Total Tickets" value={stats.total} accent="text-[#00E5FF]" />
-                <StatPill label="Open Queue" value={stats.pending} accent="text-amber-400" />
-                <StatPill label="Critical" value={stats.critical} accent="text-red-400" />
-                <StatPill label="Resolved" value={stats.resolved} accent="text-emerald-400" />
-              </div>
-            </div>
+          <div className="home-hero-footnote"><span className="home-status-dot"/> Open access <span>·</span> No student sign-in required <span>·</span> NMIET + NCER</div>
+        </div>
+        <button type="button" className="home-map-visual" onClick={() => onNavigate('map')} aria-label="Open interactive campus map">
+          <div className="home-map-visual-top"><span><span className="home-map-live-dot"/> CAMPUS MAP</span><span>OPEN EXPLORER <ArrowUpRight size={13}/></span></div>
+          <div className="home-schematic" aria-hidden="true">
+            <div className="schematic-road schematic-road-a"/><div className="schematic-road schematic-road-b"/><div className="schematic-path schematic-path-a"/><div className="schematic-path schematic-path-b"/>
+            <div className="schematic-building schematic-wing-a"><Building2 size={17}/><b>WING A</b><small>NMIET</small></div>
+            <div className="schematic-building schematic-wing-b"><Building2 size={17}/><b>WING B</b><small>NCER · SHARED</small></div>
+            <div className="schematic-building schematic-wing-c"><BookOpen size={16}/><b>WING C</b><small>LIBRARY</small></div>
+            <div className="schematic-ground"><span>SPORTS GROUND</span></div>
+            <div className="schematic-hostel">HOSTEL</div>
+            <div className="schematic-pin"><MapPin size={14} fill="currentColor"/></div>
+            <span className="schematic-caption">VISHNUPURI CAMPUS</span>
           </div>
+          <div className="home-map-visual-footer"><span>Interactive map · satellite & street views</span><span>Explore places <ArrowRight size={14}/></span></div>
+        </button>
+      </section>
+
+      <section className="home-overview-strip" aria-label="Campus overview">
+        <OverviewMetric icon={<MapPin size={17}/>} label="Mapped places" value={locations.length.toLocaleString('en-IN')} note="Campus & nearby"/>
+        <OverviewMetric icon={<Star size={17}/>} label="Saved places" value={favouriteLocationIds.length.toLocaleString('en-IN')} note="On this browser"/>
+        <OverviewMetric icon={<Clock3 size={17}/>} label="Awaiting action" value={stats.pending.toLocaleString('en-IN')} note="Campus reports"/>
+        <OverviewMetric icon={<ShieldCheck size={17}/>} label="Resolved" value={stats.resolved.toLocaleString('en-IN')} note="Closed reports"/>
+      </section>
+
+      <section className="home-quick-access-section" aria-label="Campus services and shortcuts">
+        <div className="home-section-heading">
+          <div><p className="eyebrow">CAMPUS AT A GLANCE</p><h2>Everything you need, one click away</h2><p>Open the campus tools directly — no account or sign-in required.</p></div>
+          <span className="home-open-access-tag"><ShieldCheck size={13}/> Open access</span>
+        </div>
+        <div className="home-quick-access-grid">
+          <button type="button" className="home-access-card home-access-featured" onClick={() => onNavigate('lost-found')}>
+            <span className="home-access-icon access-tone-amber"><Package size={19}/></span>
+            <span className="home-access-copy"><strong>Lost &amp; Found</strong><small>{lostFoundCount} open listing{lostFoundCount === 1 ? '' : 's'} · Report or check an item.</small></span>
+            <span className="home-access-link">Open board <ArrowUpRight size={14}/></span>
+          </button>
+          <button type="button" className="home-access-card" onClick={() => onNavigate('notices')}>
+            <span className="home-access-icon access-tone-blue"><Megaphone size={19}/></span>
+            <span className="home-access-copy"><strong>Notice board</strong><small>{noticeCount} notice{noticeCount === 1 ? '' : 's'} · College updates and circulars.</small></span>
+            <span className="home-access-link">View notices <ArrowUpRight size={14}/></span>
+          </button>
+          <button type="button" className="home-access-card" onClick={() => onNavigate('events')}>
+            <span className="home-access-icon access-tone-violet"><CalendarDays size={19}/></span>
+            <span className="home-access-copy"><strong>Events &amp; workshops</strong><small>{events.length} listing{events.length === 1 ? '' : 's'} · Activities and competitions.</small></span>
+            <span className="home-access-link">Explore events <ArrowUpRight size={14}/></span>
+          </button>
+          <button type="button" className="home-access-card" onClick={() => onNavigate('facilities')}>
+            <span className="home-access-icon access-tone-green"><Building2 size={19}/></span>
+            <span className="home-access-copy"><strong>Facilities directory</strong><small>Library, labs, sports, food and campus services.</small></span>
+            <span className="home-access-link">Browse places <ArrowUpRight size={14}/></span>
+          </button>
+          <button type="button" className="home-access-card" onClick={() => onNavigate('suggestions')}>
+            <span className="home-access-icon access-tone-slate"><Lightbulb size={19}/></span>
+            <span className="home-access-copy"><strong>Suggestion box</strong><small>{suggestionCount} suggestion{suggestionCount === 1 ? '' : 's'} shared · Add your idea.</small></span>
+            <span className="home-access-link">Share an idea <ArrowUpRight size={14}/></span>
+          </button>
+          <button type="button" className="home-access-card" onClick={() => onNavigate('student')}>
+            <span className="home-access-icon access-tone-red"><ClipboardList size={19}/></span>
+            <span className="home-access-copy"><strong>Report an issue</strong><small>Flag a maintenance or campus problem.</small></span>
+            <span className="home-access-link">Create report <ArrowUpRight size={14}/></span>
+          </button>
+          <button type="button" className="home-access-card" onClick={() => onNavigate('track')}>
+            <span className="home-access-icon access-tone-cyan"><Search size={19}/></span>
+            <span className="home-access-copy"><strong>Track a report</strong><small>Check the latest status of a ticket.</small></span>
+            <span className="home-access-link">Track ticket <ArrowUpRight size={14}/></span>
+          </button>
         </div>
       </section>
 
-      {/* NMIET & NCER Institution Cards */}
-      <section className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-        <div className="grid gap-5 md:grid-cols-2">
-          {(['NMIET', 'NCER'] as const).map((code) => {
-            const info = INSTITUTION_DETAILS[code];
-            const count = tickets.filter((t) => t.institution === code).length;
-            const openCount = tickets.filter((t) => t.institution === code && t.status !== 'Resolved').length;
-            const isSelected = selectedCampus === code;
-
-            return (
-              <div
-                key={code}
-                className={`glass-card-hover p-6 ${
-                  isSelected ? 'ring-1 ring-[#00E5FF]/50 dark:ring-[#00E5FF]/40' : ''
-                }`}
-              >
-                <div className="flex items-start justify-between gap-4">
-                  <div>
-                    <InstitutionBadge institution={code} />
-                    <h2 className="mt-3 font-display text-lg font-bold text-slate-900 dark:text-white">
-                      {info.fullName}
-                    </h2>
-                    <p className="mt-1 flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
-                      <MapPin className="h-3.5 w-3.5 text-[#00E5FF]" aria-hidden="true" />
-                      {info.address}
-                    </p>
-                  </div>
-                  <Building2 className="h-8 w-8 flex-none text-slate-400 dark:text-slate-500" aria-hidden="true" />
-                </div>
-                <div className="mt-5 flex items-center justify-between border-t border-slate-200/70 pt-4 text-xs dark:border-slate-700/60">
-                  <div className="flex gap-4">
-                    <span className="text-slate-600 dark:text-slate-300">
-                      <strong className="font-mono text-sm text-slate-900 dark:text-white">{count}</strong> Total
-                    </span>
-                    <span className="text-slate-600 dark:text-slate-300">
-                      <strong className="font-mono text-sm text-amber-500">{openCount}</strong> Active
-                    </span>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      onSelectCampus(code);
-                      onNavigate('student');
-                    }}
-                    className="inline-flex items-center gap-1 font-semibold text-cyan-600 hover:underline dark:text-[#00E5FF]"
-                  >
-                    Report for {code}
-                    <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-                  </button>
-                </div>
-              </div>
-            );
-          })}
+      <section className="home-section-block">
+        <div className="home-section-heading">
+          <div><p className="eyebrow">FIND YOUR WAY</p><h2>Popular campus destinations</h2><p>Jump straight to the places students look for most.</p></div>
+          <button type="button" onClick={() => onNavigate('map')} className="home-text-link">All campus locations <ArrowRight size={15}/></button>
         </div>
-      </section>
-
-      {/* Live Activity Feed + Announcements + Quick Actions */}
-      <section className="mx-auto grid max-w-7xl gap-6 px-4 sm:px-6 lg:grid-cols-3 lg:px-8">
-        {/* Recent Campus Activity */}
-        <div className="glass-card p-6 lg:col-span-2">
-          <div className="flex items-center justify-between">
-            <h2 className="flex items-center gap-2 font-display text-lg font-bold text-slate-900 dark:text-white">
-              <Activity className="h-5 w-5 text-[#00E5FF]" aria-hidden="true" />
-              Live Campus Activity Feed
-            </h2>
-            <button
-              type="button"
-              onClick={() => onNavigate('track')}
-              className="text-xs font-semibold text-cyan-600 hover:underline dark:text-[#00E5FF]"
-            >
-              View all tickets
+        <div className="home-destination-grid">
+          {featuredLocations.map((location, index) => (
+            <button type="button" key={location.id} className="home-destination-card" onClick={() => onOpenMapLocation(location)}>
+              <span className={`home-destination-icon destination-tone-${index % 4}`}>
+                {location.facilityType === 'Library' ? <BookOpen size={18}/> : location.facilityType === 'Sports' ? <Activity size={18}/> : location.facilityType === 'Hostel' ? <Building2 size={18}/> : location.facilityType === 'Canteen' ? <Building2 size={18}/> : <MapPin size={18}/>}
+              </span>
+              <span className="home-destination-copy"><strong>{location.name.replace(' — ', ' · ')}</strong><small>{location.facilityType} <span>·</span> {location.institution}</small></span>
+              <ArrowUpRight size={16} className="home-destination-arrow"/>
             </button>
-          </div>
-          <div className="mt-4 divide-y divide-slate-200/70 dark:divide-slate-800">
-            {recentActivity.map((t) => (
-              <div
-                key={t.id}
-                className="flex flex-wrap items-center justify-between gap-3 py-3 first:pt-0 last:pb-0"
-              >
-                <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => onQuickTrack(t.id)}
-                      className="font-mono text-xs font-bold text-cyan-700 hover:underline dark:text-[#00E5FF]"
-                    >
-                      {t.id}
-                    </button>
-                    <InstitutionBadge institution={t.institution} />
-                    <span className="text-xs font-medium text-slate-700 dark:text-slate-200">
-                      {t.category} • {t.building}
-                    </span>
-                  </div>
-                  <p className="mt-1 truncate text-xs text-slate-500 dark:text-slate-400">{t.description}</p>
-                </div>
-                <div className="flex items-center gap-2">
-                  <PriorityBadge level={t.priorityLevel} score={t.priority} />
-                  <StatusBadge status={t.status} />
-                  <span className="font-mono text-[11px] text-slate-400">{formatRelativeTime(t.createdAt)}</span>
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-
-        {/* Announcements & Quick Action Panel */}
-        <div className="space-y-6">
-          <div className="glass-card p-6">
-            <h2 className="flex items-center gap-2 font-display text-base font-bold text-slate-900 dark:text-white">
-              <Megaphone className="h-4 w-4 text-[#8B5CF6]" aria-hidden="true" />
-              Campus Announcements
-            </h2>
-            <div className="mt-4 space-y-3">
-              {announcements.slice(0, 3).map((ann) => (
-                <div
-                  key={ann.id}
-                  className="rounded-xl border border-slate-200/70 bg-slate-50/70 p-3 dark:border-slate-800 dark:bg-[#070B18]/60"
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <InstitutionBadge institution={ann.institution} />
-                    <span className="font-mono text-[10px] text-slate-400">{formatRelativeTime(ann.createdAt)}</span>
-                  </div>
-                  <p className="mt-1.5 text-xs font-bold text-slate-800 dark:text-slate-100">{ann.title}</p>
-                  <p className="mt-1 text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">{ann.message}</p>
-                </div>
-              ))}
-            </div>
-          </div>
-
-          <div className="glass-card p-5">
-            <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-              Quick Actions
-            </h3>
-            <div className="mt-3 grid grid-cols-2 gap-2.5">
-              <button
-                type="button"
-                onClick={() => onNavigate('student')}
-                className="btn-ghost-cyber justify-start px-3 py-2 text-xs"
-              >
-                <Flame className="h-3.5 w-3.5 text-amber-400" aria-hidden="true" />
-                Log Hazard
-              </button>
-              <button
-                type="button"
-                onClick={() => onNavigate('map')}
-                className="btn-ghost-cyber justify-start px-3 py-2 text-xs"
-              >
-                <MapPin className="h-3.5 w-3.5 text-[#00E5FF]" aria-hidden="true" />
-                Campus Map
-              </button>
-              <button
-                type="button"
-                onClick={() => onNavigate('track')}
-                className="btn-ghost-cyber justify-start px-3 py-2 text-xs"
-              >
-                <Clock className="h-3.5 w-3.5 text-[#8B5CF6]" aria-hidden="true" />
-                Check Status
-              </button>
-              <button
-                type="button"
-                onClick={() => onNavigate('admin')}
-                className="btn-ghost-cyber justify-start px-3 py-2 text-xs"
-              >
-                <Shield className="h-3.5 w-3.5 text-emerald-400" aria-hidden="true" />
-                Admin Ops
-              </button>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* Platform Features */}
-      <section className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-        <div className="mb-6">
-          <h2 className="font-display text-2xl font-bold text-slate-900 dark:text-white">
-            Engineered for Smart Campus Operations
-          </h2>
-          <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
-            Transparent rule-based prioritization, OpenStreetMap campus navigation, and real-time analytics.
-          </p>
-        </div>
-        <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
-          {[
-            {
-              icon: Cpu,
-              title: 'Transparent Priority Engine',
-              desc: 'Every report is scored 0–100 on severity, safety risk, people affected, category, urgency, and recurrence.',
-            },
-            {
-              icon: MapPin,
-              title: 'Interactive Campus Map',
-              desc: 'Leaflet + OpenStreetMap view of NMIET & NCER in Vishnupuri with facility markers, issue overlays & navigation.',
-            },
-            {
-              icon: CheckCircle2,
-              title: 'End-to-End Ticket Tracking',
-              desc: 'Unique IDs (CP-NM / CP-NC) with Received → In Progress → Resolved timeline and department notes.',
-            },
-            {
-              icon: Sparkles,
-              title: 'Admin Control Center',
-              desc: 'NMIET vs NCER comparisons, Recharts analytics, resolution time metrics, and configurable map nodes.',
-            },
-          ].map(({ icon: Icon, title, desc }) => (
-            <div key={title} className="glass-card-hover p-5">
-              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-[#00E5FF]/20 to-[#8B5CF6]/20 text-[#00E5FF]">
-                <Icon className="h-5 w-5" aria-hidden="true" />
-              </div>
-              <h3 className="mt-4 font-display text-sm font-bold text-slate-900 dark:text-white">{title}</h3>
-              <p className="mt-1.5 text-xs leading-relaxed text-slate-600 dark:text-slate-400">{desc}</p>
-            </div>
           ))}
         </div>
       </section>
+
+      {favouriteLocations.length > 0 && (
+        <section className="home-favourites-row">
+          <div className="home-favourites-heading"><span className="home-fav-icon"><Star size={15}/></span><div><strong>Your saved places</strong><small>Quick access on this device</small></div></div>
+          <div className="home-favourites-list">{favouriteLocations.slice(0, 4).map((location) => <button type="button" key={location.id} onClick={() => onOpenMapLocation(location)}>{location.name}<ArrowUpRight size={13}/></button>)}</div>
+        </section>
+      )}
+
+      <section className="home-dual-panels">
+        <div className="home-content-panel">
+          <div className="home-panel-heading"><div><p className="eyebrow">CAMPUS BULLETIN</p><h2>Latest notices</h2></div><button type="button" onClick={() => onNavigate('notices')} className="home-text-link">View all <ArrowRight size={14}/></button></div>
+          {announcements.length ? <div className="home-notice-list">{announcements.slice(0, 3).map((notice) => <article className="home-notice" key={notice.id}><div className="home-notice-top"><InstitutionBadge institution={notice.institution}/><span>{formatRelativeTime(notice.createdAt)}</span></div><h3>{notice.title}</h3><p>{notice.message}</p></article>)}</div> : <div className="home-empty-panel"><Bell size={19}/>No new campus notices.</div>}
+        </div>
+        <div className="home-content-panel">
+          <div className="home-panel-heading"><div><p className="eyebrow">WHAT'S NEXT</p><h2>Upcoming events</h2></div><button type="button" onClick={() => onNavigate('events')} className="home-text-link">Event board <ArrowRight size={14}/></button></div>
+          {upcomingEvents.length ? <div className="home-event-list">{upcomingEvents.map((event) => <article className="home-event" key={event.id}><div className="home-event-date"><strong>{new Date(event.startsAt).getDate()}</strong><span>{new Intl.DateTimeFormat('en-IN',{month:'short'}).format(new Date(event.startsAt))}</span></div><div className="home-event-copy"><div><span>{event.category}</span>{event.isDemo && <em>Sample listing</em>}</div><h3>{event.title}</h3><p><MapPin size={12}/>{event.venue} <span>·</span> {formatEventDate(event.startsAt)}</p></div><ArrowUpRight size={15}/></article>)}</div> : <div className="home-empty-panel"><CalendarDays size={19}/>No upcoming events listed.</div>}
+        </div>
+      </section>
+
+      <section className="home-service-row">
+        <div><p className="eyebrow">CAMPUS SERVICES</p><h2>Need to get something done?</h2><p>Report an issue, check a ticket, or browse student services.</p></div>
+        <div className="home-service-actions">
+          <button type="button" onClick={() => onNavigate('student')}><Plus size={16}/><span><strong>Report an issue</strong><small>Send a maintenance request</small></span><ArrowUpRight size={15}/></button>
+          <button type="button" onClick={() => onNavigate('track')}><Search size={16}/><span><strong>Track a report</strong><small>Check an existing ticket</small></span><ArrowUpRight size={15}/></button>
+          <button type="button" onClick={() => onNavigate('facilities')}><Building2 size={16}/><span><strong>Facilities directory</strong><small>Find campus services and amenities</small></span><ArrowUpRight size={15}/></button>
+        </div>
+      </section>
+
+      <section className="home-bottom-row">
+        <div className="home-content-panel home-reports-panel">
+          <div className="home-panel-heading"><div><p className="eyebrow">ISSUE TRACKER</p><h2>Recent reports</h2></div><button type="button" onClick={() => onNavigate('track')} className="home-text-link">All reports <ArrowRight size={14}/></button></div>
+          {recentActivity.length ? <div className="home-report-list">{recentActivity.map((ticket) => <button type="button" className="home-report-row" key={ticket.id} onClick={() => onQuickTrack(ticket.id)}><span className="home-report-icon"><Wrench size={16}/></span><span className="home-report-copy"><strong>{ticket.category}</strong><small>{ticket.id} · {ticket.building}</small></span><StatusBadge status={ticket.status}/><ArrowUpRight size={14}/></button>)}</div> : <div className="home-empty-panel"><TicketCheck size={19}/>No reports have been submitted yet.</div>}
+        </div>
+        <div className="home-institution-panel">
+          <div className="home-panel-heading"><div><p className="eyebrow">ONE SHARED CAMPUS</p><h2>Institutions</h2></div></div>
+          <div className="home-institution-list">{campusCards.map((code) => { const info = INSTITUTION_DETAILS[code]; const selected = selectedCampus === code; return <article key={code} className="home-institution-card"><div><InstitutionBadge institution={code}/><h3>{code}</h3><p>{info.fullName}</p></div><button type="button" onClick={() => { onSelectCampus(code); onNavigate('student'); }} aria-label={`Report an issue for ${code}`}><Plus size={15}/> Report</button>{selected && <span className="home-selected-label">Selected for report</span>}</article>; })}</div>
+        </div>
+      </section>
+
+      <div className="home-footer-note"><span><MapPin size={15}/></span><p><strong>Designed for Samarth Vidya Sankul</strong><small>Campus information and saved preferences are currently stored in this browser. Event cards marked “Sample listing” are demonstration entries.</small></p><button type="button" onClick={() => onNavigate('map')}>Open navigator <ArrowUpRight size={14}/></button></div>
     </div>
   );
 }
 
-function StatPill({ label, value, accent }: { label: string; value: number; accent: string }) {
-  return (
-    <div className="rounded-xl border border-slate-200/70 bg-white/60 p-2.5 text-center dark:border-slate-700/60 dark:bg-[#070B18]/70">
-      <p className={`font-mono text-xl font-bold ${accent}`}>{value}</p>
-      <p className="text-[10px] font-medium text-slate-500 dark:text-slate-400">{label}</p>
-    </div>
-  );
+function OverviewMetric({ icon, label, value, note }: { icon: ReactNode; label: string; value: string; note: string }) {
+  return <article className="home-overview-metric"><span>{icon}</span><div><small>{label}</small><strong>{value}</strong><em>{note}</em></div></article>;
 }
