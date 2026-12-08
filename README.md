@@ -1,3 +1,5 @@
+<img width="1897" height="957" alt="Screenshot 2026-12-08 121914" src="https://github.com/user-attachments/assets/861e3ed5-332b-4e07-a447-136b9c2a0dc1" />
+<img width="1902" height="947" alt="Screenshot 2026-12-08 121815" src="https://github.com/user-attachments/assets/cda926ca-d2ec-4f28-89cb-9804bd5a037d" />
 <img width="1917" height="977" alt="Screenshot 2026-12-08 121524" src="https://github.com/user-attachments/assets/d718ad23-05bc-4fd2-a543-920a7ddfaf9f" />
 # CampusPulse
 ### Smart Campus Management Platform for NMIET & NCER
